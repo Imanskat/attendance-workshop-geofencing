@@ -31,7 +31,36 @@ CREATE TABLE IF NOT EXISTS admins (
   id TEXT PRIMARY KEY,
   username TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'admin',
+  assigned_workshop_id TEXT,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS time_off_requests (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL,
+  request_type TEXT NOT NULL,
+  duration_type TEXT NOT NULL,
+  start_time TEXT NOT NULL,
+  end_time TEXT,
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  requested_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by TEXT,
+  decision_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS attendance_issues (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL,
+  issue_type TEXT NOT NULL,
+  work_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by TEXT,
+  decision_note TEXT
 );
 
 -- داده نمونه برای تست (همان داده‌های Seed.gs فعلی)
@@ -48,4 +77,4 @@ VALUES
 -- دلخواه خودتان (و هش SHA-256 آن) مستقیماً روی دیتابیس remote اجرا کنید:
 --
 --   INSERT INTO admins (id, username, password_hash, created_at)
---   VALUES ('<uuid>', 'admin', '<sha256-hex-of-your-password>', '<iso-timestamp>');
+--   VALUES ('<uuid>', 'admin', '<sha256-hex-of-your-password>', 'admin', '<iso-timestamp>');

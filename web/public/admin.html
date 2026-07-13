@@ -1,279 +1,229 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-  <base target="_top">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>داشبورد مدیریت</title>
+  <title>پنل مدیریت کارگاه</title>
   <link rel="stylesheet" href="style.css">
   <style>
-    body { padding: 24px 16px; }
-
-    .topbar { display: flex; align-items: center; justify-content: space-between; max-width: 1080px; margin: 0 auto 18px; }
-    .topbar .brand { display: flex; align-items: center; gap: 10px; }
-    .topbar .logo {
-      width: 34px; height: 34px; border-radius: 9px;
-      background: linear-gradient(135deg, #4f46e5, #6366f1);
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 16px rgba(79,70,229,.3);
-    }
-    .topbar h1 { font-size: 17px; margin: 0; }
-
-    .login-box { max-width: 380px; margin: 64px auto 0; }
-    .login-box .brand-center { display:flex; align-items:center; gap:10px; justify-content:center; margin-bottom: 20px; }
-    .login-box h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
-    .login-box .muted { text-align: center; }
-
-    .dashboard { max-width: 1080px; margin: 0 auto; }
-
-    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
-    .stat-card {
-      background: #fff; border-radius: 14px; padding: 16px 18px;
-      box-shadow: var(--shadow); display: flex; align-items: center; gap: 12px;
-    }
-    .stat-card .icon { width: 38px; height: 38px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .stat-card .num { font-size: 20px; font-weight: 700; line-height: 1.2; }
-    .stat-card .label { font-size: 12px; color: var(--muted); }
-    .stat-card.total .icon { background: var(--primary-light); color: var(--primary); }
-    .stat-card.working .icon { background: var(--warning-light); color: var(--warning); }
-    .stat-card.done .icon { background: var(--success-light); color: var(--success); }
-    .stat-card.absent .icon { background: var(--danger-light); color: var(--danger); }
-
-    .toolbar {
-      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-      background: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 16px;
-      box-shadow: var(--shadow);
-    }
-    .toolbar label { font-size: 13px; color: var(--muted); }
-    .toolbar input[type=date] {
-      padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 10px;
-      font-family: inherit; font-size: 14px; background: #fafafa;
-    }
-    .toolbar .spacer { flex: 1; }
-    .toolbar .btn { width: auto; padding: 10px 16px; }
-
-    .table-card { background: #fff; border-radius: 14px; padding: 6px; box-shadow: var(--shadow); }
-    .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13.5px; }
-
-    @media (max-width: 640px) {
-      .stats-grid { grid-template-columns: repeat(2, 1fr); }
-      .topbar h1 { font-size: 14px; }
-      .toolbar .spacer { display: none; }
-      .toolbar { justify-content: stretch; }
-      .toolbar #loadBtn, .toolbar #exportBtn { flex: 1; }
+    body { padding: 22px 14px 40px; }
+    .shell { max-width: 1180px; margin: 0 auto; }
+    .hero-card { margin-bottom: 16px; }
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .toolbar input, .toolbar select, .toolbar textarea { max-width: 260px; }
+    .stack { display: grid; gap: 16px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kpi { padding: 16px; border-radius: 14px; background: linear-gradient(180deg, #fff, #f7f7fb); border: 1px solid var(--border); }
+    .kpi .value { font-size: 24px; font-weight: 800; }
+    .kpi .label { font-size: 12px; color: var(--muted); }
+    .section { margin-top: 8px; }
+    .section h2 { font-size: 15px; margin: 0 0 10px; }
+    .notice { color: var(--muted); font-size: 13px; margin-top: 8px; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; background: #eef2ff; color: #4338ca; }
+    .pill.warn { background: #fff7ed; color: #c2410c; }
+    .pill.ok { background: #ecfdf5; color: #047857; }
+    .pill.bad { background: #fef2f2; color: #b91c1c; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .actions .btn { width: auto; margin-top: 0; }
+    @media (max-width: 900px) {
+      .split, .kpis { grid-template-columns: 1fr; }
+      .toolbar input, .toolbar select, .toolbar textarea { max-width: 100%; flex: 1 1 100%; }
     }
   </style>
 </head>
 <body>
-
-  <div id="loginView" class="login-box card fade-in">
-    <div class="brand-center">
-      <span class="logo">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-      </span>
-    </div>
-    <h1>ورود مدیر</h1>
-    <p class="muted">برای مشاهده داشبورد وارد شوید.</p>
-
-    <div class="field">
-      <label for="usernameInput">یوزرنیم</label>
-      <div class="input-wrap">
-        <input type="text" id="usernameInput" placeholder="یوزرنیم" autocomplete="username">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      </div>
-    </div>
-    <div class="field">
-      <label for="passwordInput">پسورد</label>
-      <div class="input-wrap">
-        <input type="password" id="passwordInput" placeholder="••••••" autocomplete="current-password">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      </div>
-    </div>
-
-    <button id="loginBtn" class="btn primary">ورود</button>
-    <div class="error-text" id="loginError"></div>
+<div class="shell">
+  <div class="card hero-card">
+    <div class="card-title"><span class="icon">🏭</span> پنل مدیریت حضور و غیاب</div>
+    <div class="card-sub">سرپرست فقط تایید/رد مرخصی و ماموریت را می‌بیند. ادمین اصلی گزارش کلی، کاربران و پرونده‌های خروج ثبت‌نشده را مدیریت می‌کند.</div>
   </div>
 
-  <div id="dashboardView" class="hidden">
-    <div class="topbar">
-      <div class="brand">
-        <span class="logo">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/></svg>
-        </span>
-        <h1>داشبورد مدیریت حضور و غیاب</h1>
-      </div>
-      <button class="btn ghost small" id="logoutBtn">خروج</button>
-    </div>
+  <div id="loginCard" class="card">
+    <div class="card-title"><span class="icon">🔐</span> ورود</div>
+    <label class="field-label">نام کاربری</label>
+    <input id="username" placeholder="username">
+    <label class="field-label">رمز عبور</label>
+    <input id="password" type="password" placeholder="password">
+    <button id="loginBtn" class="btn btn-primary">ورود</button>
+    <div id="loginError" class="notice"></div>
+  </div>
 
-    <div class="dashboard fade-in">
-      <div class="stats-grid">
-        <div class="stat-card total">
-          <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-          <div><div class="num" id="statTotal">0</div><div class="label">کل کارمندان</div></div>
-        </div>
-        <div class="stat-card working">
-          <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
-          <div><div class="num" id="statWorking">0</div><div class="label">در حال کار</div></div>
-        </div>
-        <div class="stat-card done">
-          <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
-          <div><div class="num" id="statDone">0</div><div class="label">تکمیل‌شده</div></div>
-        </div>
-        <div class="stat-card absent">
-          <span class="icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></svg></span>
-          <div><div class="num" id="statAbsent">0</div><div class="label">غایب</div></div>
-        </div>
-      </div>
-
+  <div id="app" class="stack" style="display:none;">
+    <div class="card">
       <div class="toolbar">
-        <label for="dateInput">تاریخ گزارش</label>
-        <input type="date" id="dateInput">
-        <button id="loadBtn" class="btn primary">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-          نمایش گزارش
-        </button>
-        <span class="spacer"></span>
-        <button id="exportBtn" class="btn outline">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
-          خروجی CSV
-        </button>
-      </div>
-
-      <div class="table-card">
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>کد پرسنلی</th>
-                <th>نام</th>
-                <th>کارگاه</th>
-                <th>ورود</th>
-                <th>خروج</th>
-                <th>ساعت کاری</th>
-                <th>وضعیت</th>
-              </tr>
-            </thead>
-            <tbody id="tableBody"></tbody>
-          </table>
+        <div>
+          <div class="card-title" id="welcomeTitle" style="margin:0;"><span class="icon">👤</span> -</div>
+          <div class="notice" id="roleLabel">-</div>
         </div>
+        <span style="flex:1"></span>
+        <input type="date" id="dateInput">
+        <button id="refreshBtn" class="btn btn-ghost btn-sm">به‌روزرسانی</button>
+        <button id="logoutBtn" class="btn btn-danger btn-sm">خروج</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="value" id="kpiEmployees">0</div><div class="label">کل کارمندان</div></div>
+      <div class="kpi"><div class="value" id="kpiCheckedIn">0</div><div class="label">حاضر امروز</div></div>
+      <div class="kpi"><div class="value" id="kpiRequests">0</div><div class="label">درخواست‌های معلق</div></div>
+      <div class="kpi"><div class="value" id="kpiIssues">0</div><div class="label">خروج ثبت‌نشده</div></div>
+    </div>
+
+    <div class="split">
+      <div class="card section">
+        <h2>گزارش کلی حضور</h2>
+        <div class="table-wrap"><table><thead><tr><th>کد</th><th>نام</th><th>کارگاه</th><th>ورود</th><th>خروج</th><th>ساعت کاری</th><th>وضعیت</th></tr></thead><tbody id="summaryBody"></tbody></table></div>
+      </div>
+      <div class="card section" id="adminOnlyCard">
+        <h2>افزودن کاربر</h2>
+        <label class="field-label">نام کاربری</label><input id="newUsername">
+        <label class="field-label">رمز</label><input id="newPassword" type="password">
+        <label class="field-label">نقش</label>
+        <select id="newRole"><option value="admin">ادمین اصلی</option><option value="supervisor">سرپرست کارگاه</option></select>
+        <label class="field-label">کارگاه</label><input id="newWorkshop" placeholder="در صورت سرپرست">
+        <button id="addUserBtn" class="btn btn-primary">افزودن</button>
+        <div class="notice" id="addUserMsg"></div>
+      </div>
+    </div>
+
+    <div class="split">
+      <div class="card section">
+        <h2>درخواست‌های مرخصی و ماموریت</h2>
+        <div class="toolbar">
+          <select id="requestFilter"><option value="">همه</option><option value="pending">معلق</option><option value="approved">تایید شده</option><option value="rejected">رد شده</option></select>
+          <button id="loadRequestsBtn" class="btn btn-ghost btn-sm">نمایش</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>کارمند</th><th>نوع</th><th>مدت</th><th>شروع</th><th>پایان</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="requestsBody"></tbody></table></div>
+      </div>
+      <div class="card section">
+        <h2>پرونده‌های خروج ثبت‌نشده</h2>
+        <div class="table-wrap"><table><thead><tr><th>کارمند</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="issuesBody"></tbody></table></div>
       </div>
     </div>
   </div>
+</div>
 
-  <script>
-    const BASE_URL = '/api';
-    const dateInput = document.getElementById('dateInput');
-    dateInput.valueAsDate = new Date();
+<script>
+const BASE_URL = '/api';
+const dateInput = document.getElementById('dateInput');
+dateInput.valueAsDate = new Date();
+let session = null;
 
-    const loginView = document.getElementById('loginView');
-    const dashboardView = document.getElementById('dashboardView');
+function token() { return sessionStorage.getItem('adminToken'); }
+function api(action, body) {
+  return fetch(BASE_URL + '?action=' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ token: token() }, body || {}))
+  }).then(r => r.json());
+}
+function apiGet(action, params) {
+  const qs = new URLSearchParams(Object.assign({ action, token: token() }, params || {}));
+  return fetch(BASE_URL + '?' + qs.toString()).then(r => r.json());
+}
+function showLogin(msg) { document.getElementById('loginCard').style.display = ''; document.getElementById('app').style.display = 'none'; document.getElementById('loginError').textContent = msg || ''; sessionStorage.removeItem('adminToken'); }
+function showApp() { document.getElementById('loginCard').style.display = 'none'; document.getElementById('app').style.display = ''; }
+function badge(status) {
+  if (status === 'approved' || status === 'accepted') return '<span class="pill ok">تایید</span>';
+  if (status === 'rejected') return '<span class="pill bad">رد</span>';
+  return '<span class="pill warn">معلق</span>';
+}
+function esc(v){ return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[s])); }
 
-    function getToken() {
-      return sessionStorage.getItem('adminToken');
-    }
+document.getElementById('loginBtn').addEventListener('click', () => {
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  api('admin-login', { username, password }).then(res => {
+    if (!res.ok) return document.getElementById('loginError').textContent = res.error;
+    sessionStorage.setItem('adminToken', res.data.token);
+    session = res.data;
+    document.getElementById('welcomeTitle').textContent = 'خوش آمدید، ' + res.data.username;
+    document.getElementById('roleLabel').textContent = res.data.role === 'supervisor' ? 'سرپرست کارگاه' : 'ادمین اصلی';
+    document.getElementById('adminOnlyCard').style.display = res.data.role === 'admin' ? '' : 'none';
+    showApp();
+    loadAll();
+  });
+});
+document.getElementById('logoutBtn').addEventListener('click', () => showLogin());
+document.getElementById('refreshBtn').addEventListener('click', loadAll);
+document.getElementById('loadRequestsBtn').addEventListener('click', loadRequests);
+document.getElementById('addUserBtn').addEventListener('click', () => api('add-user', {
+  username: document.getElementById('newUsername').value.trim(),
+  password: document.getElementById('newPassword').value,
+  role: document.getElementById('newRole').value,
+  workshop: document.getElementById('newWorkshop').value.trim()
+}).then(res => document.getElementById('addUserMsg').textContent = res.ok ? 'کاربر اضافه شد.' : res.error));
 
-    function showDashboard() {
-      loginView.classList.add('hidden');
-      dashboardView.classList.remove('hidden');
-      loadReport();
-    }
-
-    function showLogin(message) {
-      sessionStorage.removeItem('adminToken');
-      dashboardView.classList.add('hidden');
-      loginView.classList.remove('hidden');
-      document.getElementById('loginError').textContent = message || '';
-    }
-
-    function statusClass(status) {
-      if (status === 'غایب') return 'status-absent';
-      if (status === 'در حال کار') return 'status-working';
-      return 'status-done';
-    }
-
-    function login() {
-      const username = document.getElementById('usernameInput').value;
-      const password = document.getElementById('passwordInput').value;
-      const btn = document.getElementById('loginBtn');
-      btn.disabled = true;
-      btn.textContent = 'در حال ورود...';
-      fetch(BASE_URL + '?action=admin-login', {
-        method: 'POST',
-        body: JSON.stringify({ username: username, password: password })
-      })
-        .then(r => r.json())
-        .then(res => {
-          btn.disabled = false;
-          btn.textContent = 'ورود';
-          if (res.ok) {
-            sessionStorage.setItem('adminToken', res.data.token);
-            showDashboard();
-          } else {
-            document.getElementById('loginError').textContent = res.error;
-          }
-        })
-        .catch(() => {
-          btn.disabled = false;
-          btn.textContent = 'ورود';
-          document.getElementById('loginError').textContent = 'خطا در ارتباط با سرور.';
-        });
-    }
-
-    function updateStats(rows) {
-      const total = rows.length;
-      const working = rows.filter(r => r.status === 'در حال کار').length;
-      const done = rows.filter(r => r.status === 'تکمیل شده').length;
-      const absent = rows.filter(r => r.status === 'غایب').length;
-      document.getElementById('statTotal').textContent = total;
-      document.getElementById('statWorking').textContent = working;
-      document.getElementById('statDone').textContent = done;
-      document.getElementById('statAbsent').textContent = absent;
-    }
-
-    function loadReport() {
-      const date = dateInput.value;
-      const body = document.getElementById('tableBody');
-      body.innerHTML = '<tr><td colspan="7" class="empty-state">در حال بارگذاری...</td></tr>';
-      fetch(BASE_URL + '?action=admin-summary&date=' + date + '&token=' + encodeURIComponent(getToken()))
-        .then(r => r.json())
-        .then(res => {
-          if (!res.ok) { showLogin(res.error); return; }
-          const rows = res.data || [];
-          updateStats(rows);
-          body.innerHTML = '';
-          if (!rows.length) {
-            body.innerHTML = '<tr><td colspan="7" class="empty-state">داده‌ای برای این تاریخ یافت نشد.</td></tr>';
-            return;
-          }
-          rows.forEach(row => {
-            const tr = document.createElement('tr');
-            tr.innerHTML =
-              '<td>' + row.employee_code + '</td>' +
-              '<td>' + row.full_name + '</td>' +
-              '<td>' + row.workshop_name + '</td>' +
-              '<td>' + (row.check_in_time ? new Date(row.check_in_time).toLocaleTimeString('fa-IR') : '-') + '</td>' +
-              '<td>' + (row.check_out_time ? new Date(row.check_out_time).toLocaleTimeString('fa-IR') : '-') + '</td>' +
-              '<td>' + (row.worked_hours || '-') + '</td>' +
-              '<td><span class="badge ' + statusClass(row.status) + '">' + row.status + '</span></td>';
-            body.appendChild(tr);
-          });
-        })
-        .catch(() => {
-          body.innerHTML = '<tr><td colspan="7" class="empty-state">خطا در ارتباط با سرور.</td></tr>';
-        });
-    }
-
-    document.getElementById('loginBtn').addEventListener('click', login);
-    document.getElementById('passwordInput').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
-    document.getElementById('loadBtn').addEventListener('click', loadReport);
-    document.getElementById('exportBtn').addEventListener('click', () => {
-      window.open(BASE_URL + '?action=admin-export-csv&date=' + dateInput.value + '&token=' + encodeURIComponent(getToken()), '_blank');
+function loadAll() {
+  loadSummary();
+  loadRequests();
+  loadIssues();
+  apiGet('admin-dashboard').then(res => {
+    if (!res.ok) return showLogin(res.error);
+    document.getElementById('kpiEmployees').textContent = res.data.kpi.total_employees;
+    document.getElementById('kpiCheckedIn').textContent = res.data.kpi.checked_in_today;
+    document.getElementById('kpiRequests').textContent = res.data.kpi.pending_requests;
+    document.getElementById('kpiIssues').textContent = res.data.kpi.open_issues;
+  });
+}
+function loadSummary() {
+  apiGet('admin-summary', { date: dateInput.value }).then(res => {
+    const body = document.getElementById('summaryBody');
+    if (!res.ok) return showLogin(res.error);
+    const rows = res.data || [];
+    body.innerHTML = rows.length ? '' : '<tr><td colspan="7" class="empty-row">داده‌ای وجود ندارد.</td></tr>';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(r.employee_code) + '</td><td>' + esc(r.full_name) + '</td><td>' + esc(r.workshop_name) + '</td><td>' + esc(r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString('fa-IR') : '-') + '</td><td>' + esc(r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString('fa-IR') : '-') + '</td><td>' + esc(r.worked_hours || '-') + '</td><td>' + badge(r.status) + '</td>';
+      body.appendChild(tr);
     });
-    document.getElementById('logoutBtn').addEventListener('click', () => showLogin());
+  });
+}
+function loadRequests() {
+  apiGet('requests', { status: document.getElementById('requestFilter').value }).then(res => {
+    const body = document.getElementById('requestsBody');
+    if (!res.ok) return showLogin(res.error);
+    const rows = res.data || [];
+    body.innerHTML = rows.length ? '' : '<tr><td colspan="7" class="empty-row">درخواستی وجود ندارد.</td></tr>';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(r.employee_id) + '</td><td>' + esc(r.request_type === 'leave' ? 'مرخصی' : 'ماموریت') + '</td><td>' + esc(r.duration_type === 'daily' ? 'روزانه' : 'ساعتی') + '</td><td>' + esc(r.start_time) + '</td><td>' + esc(r.end_time || '-') + '</td><td>' + badge(r.status) + '</td><td><div class="actions"><button class="btn btn-sm btn-primary">تایید</button><button class="btn btn-sm btn-danger">رد</button></div></td>';
+      tr.querySelectorAll('button')[0].onclick = () => decideRequest(r.id, 'approved');
+      tr.querySelectorAll('button')[1].onclick = () => decideRequest(r.id, 'rejected');
+      body.appendChild(tr);
+    });
+  });
+}
+function loadIssues() {
+  apiGet('issues', { status: 'pending' }).then(res => {
+    const body = document.getElementById('issuesBody');
+    if (!res.ok) return showLogin(res.error);
+    const rows = res.data || [];
+    body.innerHTML = rows.length ? '' : '<tr><td colspan="4" class="empty-row">پرونده‌ای وجود ندارد.</td></tr>';
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + esc(r.employee_id) + '</td><td>' + esc(r.work_date) + '</td><td>' + badge(r.status) + '</td><td><div class="actions"><button class="btn btn-sm btn-primary">تایید خروج</button><button class="btn btn-sm btn-danger">رد</button></div></td>';
+      tr.querySelectorAll('button')[0].onclick = () => decideIssue(r.id, 'approved');
+      tr.querySelectorAll('button')[1].onclick = () => decideIssue(r.id, 'rejected');
+      body.appendChild(tr);
+    });
+  });
+}
+function decideRequest(id, decision) { api('decide-request', { request_id: id, decision, note: '' }).then(loadAll); }
+function decideIssue(id, decision) { api('decide-issue', { issue_id: id, decision, note: '' }).then(loadAll); }
 
-    if (getToken()) {
-      showDashboard();
-    }
-  </script>
+if (token()) {
+  apiGet('admin-dashboard').then(res => {
+    if (!res.ok) return showLogin();
+    session = { role: res.data.admin.role };
+    document.getElementById('adminOnlyCard').style.display = res.data.admin.role === 'admin' ? '' : 'none';
+    document.getElementById('welcomeTitle').textContent = 'خوش آمدید، ' + res.data.admin.username;
+    document.getElementById('roleLabel').textContent = res.data.admin.role === 'supervisor' ? 'سرپرست کارگاه' : 'ادمین اصلی';
+    showApp();
+    loadAll();
+  });
+}
+</script>
 </body>
 </html>

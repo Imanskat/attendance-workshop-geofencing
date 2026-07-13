@@ -34,6 +34,9 @@
     .ident { display: flex; gap: 12px; align-items: center; }
 
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 18px 0 6px; }
+    .request-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+    .request-grid .card { padding: 16px; }
+    .request-grid textarea, .request-grid select, .request-grid input { margin-top: 8px; }
 
     .last-record { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 16px; }
     .last-record h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); display: flex; align-items: center; gap: 6px; font-weight: 600; }
@@ -131,6 +134,31 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           بروزرسانی
         </button>
+      </div>
+
+      <div class="request-grid">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px;"><span class="icon">🏖️</span> درخواست مرخصی</div>
+          <select id="leaveDuration">
+            <option value="daily">روزانه</option>
+            <option value="hourly">ساعتی</option>
+          </select>
+          <input id="leaveStart" placeholder="شروع (مثال: 2026-07-13 08:00)">
+          <input id="leaveEnd" placeholder="پایان برای مرخصی ساعتی">
+          <textarea id="leaveReason" rows="3" placeholder="علت مرخصی"></textarea>
+          <button id="leaveBtn" class="btn btn-primary">ارسال مرخصی</button>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:8px;"><span class="icon">🧳</span> درخواست ماموریت</div>
+          <select id="missionDuration">
+            <option value="daily">روزانه</option>
+            <option value="hourly">ساعتی</option>
+          </select>
+          <input id="missionStart" placeholder="شروع (مثال: 2026-07-13 09:00)">
+          <input id="missionEnd" placeholder="پایان برای ماموریت ساعتی">
+          <textarea id="missionReason" rows="3" placeholder="علت ماموریت"></textarea>
+          <button id="missionBtn" class="btn btn-amber">ارسال ماموریت</button>
+        </div>
       </div>
     </section>
 
@@ -261,6 +289,8 @@
     // --- ثبت ورود / خروج ---
     el('checkInBtn').addEventListener('click', () => submitAttendance('check-in'));
     el('checkOutBtn').addEventListener('click', () => submitAttendance('check-out'));
+    el('leaveBtn').addEventListener('click', () => submitRequest('request-leave'));
+    el('missionBtn').addEventListener('click', () => submitRequest('request-mission'));
 
     function submitAttendance(type) {
       if (!currentPosition) {
@@ -287,6 +317,39 @@
         loadLastRecord();
       }).catch(() => {
         setButtonsDisabled(false);
+        showActionMessage('error-text', 'خطا در ارتباط با سرور.');
+      });
+    }
+
+    function submitRequest(action) {
+      const isLeave = action === 'request-leave';
+      const duration = el(isLeave ? 'leaveDuration' : 'missionDuration').value;
+      const start_time = el(isLeave ? 'leaveStart' : 'missionStart').value.trim();
+      const end_time = el(isLeave ? 'leaveEnd' : 'missionEnd').value.trim();
+      const reason = el(isLeave ? 'leaveReason' : 'missionReason').value.trim();
+
+      if (!start_time) {
+        showActionMessage('error-text', 'زمان شروع را وارد کنید.');
+        return;
+      }
+      if (duration === 'hourly' && !end_time) {
+        showActionMessage('error-text', 'برای درخواست ساعتی، زمان پایان را وارد کنید.');
+        return;
+      }
+
+      apiPost(action, {
+        employee_id: employee.id,
+        duration_type: duration,
+        start_time,
+        end_time,
+        reason
+      }).then(res => {
+        if (!res.ok) {
+          showActionMessage('error-text', res.error || 'خطا در ثبت درخواست.');
+          return;
+        }
+        showActionMessage('success-text', 'درخواست با موفقیت ارسال شد و در انتظار تایید است.');
+      }).catch(() => {
         showActionMessage('error-text', 'خطا در ارتباط با سرور.');
       });
     }
