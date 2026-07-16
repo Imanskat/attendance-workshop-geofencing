@@ -1,9 +1,10 @@
 CREATE TABLE IF NOT EXISTS workshops (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
-  lat REAL NOT NULL,
-  lng REAL NOT NULL,
-  radius REAL NOT NULL
+  lat REAL,
+  lng REAL,
+  radius REAL,
+  method TEXT NOT NULL DEFAULT 'face'
 );
 
 CREATE TABLE IF NOT EXISTS employees (
@@ -11,7 +12,8 @@ CREATE TABLE IF NOT EXISTS employees (
   full_name TEXT NOT NULL,
   employee_code TEXT NOT NULL UNIQUE,
   pin TEXT NOT NULL,
-  assigned_workshop_id TEXT
+  assigned_workshop_id TEXT,
+  face_descriptor TEXT
 );
 
 CREATE TABLE IF NOT EXISTS attendance_records (
@@ -19,12 +21,11 @@ CREATE TABLE IF NOT EXISTS attendance_records (
   employee_id TEXT NOT NULL,
   type TEXT NOT NULL,
   timestamp TEXT NOT NULL,
-  lat REAL,
-  lng REAL,
-  accuracy REAL,
+  face_image TEXT,
   device_info TEXT,
-  distance_m REAL,
-  status TEXT NOT NULL
+  status TEXT NOT NULL,
+  supervisor_id TEXT,
+  reviewed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS admins (
@@ -56,6 +57,9 @@ CREATE TABLE IF NOT EXISTS attendance_issues (
   employee_id TEXT NOT NULL,
   issue_type TEXT NOT NULL,
   work_date TEXT NOT NULL,
+  requested_check_in TEXT,
+  requested_check_out TEXT,
+  reason TEXT,
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL,
   decided_at TEXT,
@@ -63,18 +67,25 @@ CREATE TABLE IF NOT EXISTS attendance_issues (
   decision_note TEXT
 );
 
--- داده نمونه برای تست (همان داده‌های Seed.gs فعلی)
-INSERT OR IGNORE INTO workshops (id, name, lat, lng, radius)
-VALUES ('1', 'کارگاه مرکزی', 35.6892, 51.3890, 150);
+-- ─── Migration for existing deployments (run once on remote DB) ───────────
+-- ALTER TABLE workshops ADD COLUMN method TEXT NOT NULL DEFAULT 'face';
+-- ALTER TABLE employees ADD COLUMN face_descriptor TEXT;
+-- ALTER TABLE attendance_records ADD COLUMN face_image TEXT;
+-- ALTER TABLE attendance_records ADD COLUMN supervisor_id TEXT;
+-- ALTER TABLE attendance_records ADD COLUMN reviewed_at TEXT;
+-- ALTER TABLE attendance_issues ADD COLUMN requested_check_in TEXT;
+-- ALTER TABLE attendance_issues ADD COLUMN requested_check_out TEXT;
+-- ALTER TABLE attendance_issues ADD COLUMN reason TEXT;
+
+-- داده نمونه
+INSERT OR IGNORE INTO workshops (id, name, method)
+VALUES ('1', 'کارگاه چیتگر', 'face');
 
 INSERT OR IGNORE INTO employees (id, full_name, employee_code, pin, assigned_workshop_id)
 VALUES
-  ('1', 'علی رضایی', '1001', '1234', '1'),
-  ('2', 'سارا محمدی', '1002', '5678', '1');
+  ('1', 'محمدعلی دربانی', '1001', '12345', '1'),
+  ('2', 'محمدرضا ملکی',   '1002', '6789',  '1');
 
--- توجه: عمداً هیچ ادمین پیش‌فرضی اینجا seed نمی‌شود (چون این فایل در ریپازیتوری Public قرار دارد
--- و هر هش پسورد ثابتی قابل کرک با رینبو تیبل است). برای ساخت اولین ادمین، این دستور را با پسورد
--- دلخواه خودتان (و هش SHA-256 آن) مستقیماً روی دیتابیس remote اجرا کنید:
---
---   INSERT INTO admins (id, username, password_hash, created_at)
+-- برای ساخت اولین ادمین، مستقیماً روی دیتابیس اجرا کنید:
+--   INSERT INTO admins (id, username, password_hash, role, created_at)
 --   VALUES ('<uuid>', 'admin', '<sha256-hex-of-your-password>', 'admin', '<iso-timestamp>');
