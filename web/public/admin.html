@@ -12,7 +12,6 @@
     .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
     .toolbar input, .toolbar select { max-width: 260px; }
     .stack { display: grid; gap: 16px; }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
     .kpi { padding: 14px; border-radius: 14px; background: #fff; border: 1px solid var(--border); }
     .kpi .value { font-size: 22px; font-weight: 800; }
@@ -25,13 +24,22 @@
     .pill.bad  { background: #fef2f2; color: #b91c1c; }
     .actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .actions .btn { width: auto; margin-top: 0; }
-    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 16px; flex-wrap: wrap; }
     .tab { padding: 10px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted); font-family: inherit; font-size: 14px; cursor: pointer; font-weight: 600; position:relative; }
     .tab.active { color: var(--primary); border-color: var(--primary); }
     .tab .badge { background:#dc2626; color:#fff; font-size:10px; padding:1px 6px; border-radius:999px; margin-right:4px; }
-    .face-thumb { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
+    .photo-thumb { width: 50px; height: 50px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); cursor: pointer; }
+    .photo-thumb:hover { transform: scale(1.1); transition: transform .15s; }
+    .ws-group { margin-bottom: 20px; }
+    .ws-group-title { font-size: 14px; font-weight: 700; color: var(--primary-dark); background: var(--primary-light); padding: 8px 14px; border-radius: 10px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .ws-group-title .ws-count { font-size: 11px; color: var(--muted); font-weight: 400; }
+    .manual-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .manual-form .full { grid-column: 1 / -1; }
+    .photo-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:100; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .photo-modal-overlay img { max-width:90vw; max-height:85vh; border-radius:16px; }
     @media (max-width: 900px) {
-      .split, .kpis { grid-template-columns: 1fr; }
+      .kpis { grid-template-columns: repeat(2, 1fr); }
+      .manual-form { grid-template-columns: 1fr; }
       .toolbar input, .toolbar select { max-width: 100%; flex: 1 1 100%; }
     }
   </style>
@@ -40,7 +48,7 @@
 <div class="shell">
   <div class="card hero-card">
     <div class="card-title"><span class="icon">🏭</span> پنل مدیریت حضور و غیاب</div>
-    <div class="card-sub">سرپرست: تأیید ورود/خروج و درخواست مرخصی. ادمین: مدیریت کارگاه‌ها، کاربران و تصحیح‌ها.</div>
+    <div class="card-sub">مدیریت کارگاه‌ها، بررسی عکس، ثبت دستی و گزارش‌گیری</div>
   </div>
 
   <div id="loginCard" class="card">
@@ -57,7 +65,7 @@
     <div class="card">
       <div class="toolbar">
         <div>
-          <div class="card-title" id="welcomeTitle" style="margin:0;"><span class="icon">👤</span> -</div>
+          <div class="card-title" id="welcomeTitle" style="margin:0;">-</div>
           <div class="notice" id="roleLabel">-</div>
         </div>
         <span style="flex:1"></span>
@@ -70,14 +78,15 @@
     <div class="kpis">
       <div class="kpi"><div class="value" id="kpiEmployees">0</div><div class="label">کل کارمندان</div></div>
       <div class="kpi"><div class="value" id="kpiCheckedIn">0</div><div class="label">حاضر امروز</div></div>
-      <div class="kpi"><div class="value" id="kpiPendingAtt">0</div><div class="label">منتظر تأیید سرپرست</div></div>
+      <div class="kpi"><div class="value" id="kpiPendingAtt">0</div><div class="label">منتظر بررسی عکس</div></div>
       <div class="kpi"><div class="value" id="kpiRequests">0</div><div class="label">درخواست‌های معلق</div></div>
       <div class="kpi"><div class="value" id="kpiIssues">0</div><div class="label">تصحیح/خروج نامعلوم</div></div>
     </div>
 
     <div class="tabs">
       <button class="tab active" data-tab="summary">گزارش امروز</button>
-      <button class="tab" data-tab="pending">تأیید حضور <span class="badge hidden" id="badgePending">0</span></button>
+      <button class="tab" data-tab="pending">بررسی عکس <span class="badge hidden" id="badgePending">0</span></button>
+      <button class="tab admin-only" data-tab="manual">ثبت دستی</button>
       <button class="tab" data-tab="requests">مرخصی/ماموریت <span class="badge hidden" id="badgeReq">0</span></button>
       <button class="tab admin-only" data-tab="issues">تصحیح‌ها <span class="badge hidden" id="badgeIss">0</span></button>
       <button class="tab admin-only" data-tab="workshops">کارگاه‌ها</button>
@@ -85,16 +94,46 @@
       <button class="tab admin-only" data-tab="users">کاربران پنل</button>
     </div>
 
-    <!-- Summary -->
+    <!-- Summary - grouped by workshop -->
     <div id="tabSummary" class="card section">
-      <h2>گزارش کلی حضور</h2>
-      <div class="table-wrap"><table><thead><tr><th>کد</th><th>نام</th><th>کارگاه</th><th>ورود</th><th>خروج</th><th>ساعت کاری</th><th>وضعیت</th></tr></thead><tbody id="summaryBody"></tbody></table></div>
+      <h2>گزارش کلی حضور (گروه‌بندی بر اساس کارگاه)</h2>
+      <div id="summaryGrouped"></div>
     </div>
 
-    <!-- Pending attendance for supervisor -->
+    <!-- Pending photo review -->
     <div id="tabPending" class="card section" style="display:none;">
-      <h2>ثبت‌های منتظر تأیید سرپرست</h2>
-      <div class="table-wrap"><table><thead><tr><th>چهره</th><th>کد</th><th>نام</th><th>نوع</th><th>زمان</th><th>عملیات</th></tr></thead><tbody id="pendingBody"></tbody></table></div>
+      <h2>ثبت‌های منتظر بررسی عکس</h2>
+      <div class="notice">عکس‌های ارسالی کارمندان را بررسی کنید و تأیید یا رد کنید.</div>
+      <div class="table-wrap"><table><thead><tr><th>عکس</th><th>کد</th><th>نام</th><th>نوع</th><th>زمان</th><th>عملیات</th></tr></thead><tbody id="pendingBody"></tbody></table></div>
+    </div>
+
+    <!-- Manual attendance - admin only -->
+    <div id="tabManual" class="card section" style="display:none;">
+      <h2>ثبت دستی ورود/خروج</h2>
+      <div class="notice">وقتی سیستم GPS یا عکس برای کارمندی کار نمی‌کند، اینجا می‌توانید دستی ثبت کنید.</div>
+      <div class="manual-form" style="margin-top:12px;">
+        <div class="full">
+          <label class="field-label">کارمند</label>
+          <select id="manualEmployee" style="width:100%;"></select>
+        </div>
+        <div>
+          <label class="field-label">تاریخ</label>
+          <input id="manualDate" type="date">
+        </div>
+        <div></div>
+        <div>
+          <label class="field-label">ساعت ورود</label>
+          <input id="manualIn" type="time">
+        </div>
+        <div>
+          <label class="field-label">ساعت خروج</label>
+          <input id="manualOut" type="time">
+        </div>
+        <div class="full">
+          <button id="manualBtn" class="btn primary">ثبت دستی</button>
+          <div id="manualMsg" class="notice"></div>
+        </div>
+      </div>
     </div>
 
     <!-- Requests -->
@@ -110,28 +149,32 @@
       <div class="table-wrap"><table><thead><tr><th>کارمند</th><th>نوع</th><th>مدت</th><th>شروع</th><th>پایان</th><th>دلیل</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="requestsBody"></tbody></table></div>
     </div>
 
-    <!-- Issues (correction/missing) - admin only -->
+    <!-- Issues -->
     <div id="tabIssues" class="card section" style="display:none;">
       <h2>درخواست‌های تصحیح و خروج ثبت‌نشده</h2>
       <div class="table-wrap"><table><thead><tr><th>کارمند</th><th>نوع</th><th>تاریخ</th><th>ورود پیشنهادی</th><th>خروج پیشنهادی</th><th>دلیل</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="issuesBody"></tbody></table></div>
     </div>
 
-    <!-- Workshops - admin only -->
+    <!-- Workshops -->
     <div id="tabWorkshops" class="card section" style="display:none;">
       <h2>مدیریت کارگاه‌ها</h2>
       <div class="toolbar">
-        <input id="wsName" placeholder="نام کارگاه جدید">
+        <input id="wsName" placeholder="نام کارگاه">
         <select id="wsMethod">
-          <option value="face">اسکن چهره</option>
-          <option value="supervisor">تأیید سرپرست</option>
-          <option value="both">هر دو</option>
+          <option value="gps">GPS</option>
+          <option value="photo">عکس</option>
+          <option value="both">GPS + عکس</option>
         </select>
+        <input id="wsLat" placeholder="عرض جغرافیایی (lat)" type="number" step="any">
+        <input id="wsLng" placeholder="طول جغرافیایی (lng)" type="number" step="any">
+        <input id="wsRadius" placeholder="شعاع (متر)" type="number" value="200">
+        <input id="wsAccuracy" placeholder="حداکثر خطا (متر)" type="number" value="250">
         <button id="wsAddBtn" class="btn primary small">افزودن</button>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>نام</th><th>روش ثبت حضور</th><th>عملیات</th></tr></thead><tbody id="workshopsBody"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>نام</th><th>روش</th><th>lat</th><th>lng</th><th>شعاع</th><th>تغییر روش</th></tr></thead><tbody id="workshopsBody"></tbody></table></div>
     </div>
 
-    <!-- Employees - admin only -->
+    <!-- Employees -->
     <div id="tabEmployees" class="card section" style="display:none;">
       <h2>مدیریت کارمندان</h2>
       <div class="toolbar">
@@ -141,10 +184,10 @@
         <select id="empWorkshop"></select>
         <button id="empAddBtn" class="btn primary small">افزودن</button>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>نام</th><th>کد</th><th>کارگاه</th><th>چهره</th></tr></thead><tbody id="employeesBody"></tbody></table></div>
+      <div class="table-wrap"><table><thead><tr><th>نام</th><th>کد</th><th>کارگاه</th></tr></thead><tbody id="employeesBody"></tbody></table></div>
     </div>
 
-    <!-- Panel users - admin only -->
+    <!-- Panel users -->
     <div id="tabUsers" class="card section" style="display:none;">
       <h2>افزودن کاربر پنل (سرپرست/ادمین)</h2>
       <label class="field-label">نام کاربری</label><input id="newUsername">
@@ -158,12 +201,19 @@
   </div>
 </div>
 
+<!-- Photo full view modal -->
+<div id="photoModal" class="photo-modal-overlay hidden" onclick="this.classList.add('hidden')">
+  <img id="photoModalImg" src="" alt="عکس">
+</div>
+
 <script>
 const BASE_URL = '/api';
 const dateInput = document.getElementById('dateInput');
 dateInput.valueAsDate = new Date();
+document.getElementById('manualDate').valueAsDate = new Date();
 let session = null;
 let workshopsCache = [];
+let employeesCache = [];
 
 function token() { return sessionStorage.getItem('adminToken'); }
 function api(action, body) {
@@ -187,16 +237,25 @@ function showApp() {
   document.getElementById('loginCard').style.display = 'none';
   document.getElementById('app').style.display = '';
 }
-function badge(status) {
+function badgePill(status) {
   if (status === 'approved' || status === 'accepted') return '<span class="pill ok">تأیید</span>';
   if (status === 'rejected') return '<span class="pill bad">رد</span>';
-  if (status === 'pending_supervisor') return '<span class="pill warn">منتظر سرپرست</span>';
+  if (status === 'pending_review') return '<span class="pill warn">منتظر بررسی</span>';
   return '<span class="pill warn">معلق</span>';
 }
 function methodLabel(m) {
-  return { face: 'اسکن چهره', supervisor: 'تأیید سرپرست', both: 'چهره + تأیید' }[m] || m;
+  return { gps: 'GPS', photo: 'عکس', both: 'GPS + عکس' }[m] || m;
 }
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[s])); }
+function empName(id) {
+  const e = employeesCache.find(x => String(x.id) === String(id));
+  return e ? e.full_name : id;
+}
+
+function showPhoto(src) {
+  document.getElementById('photoModalImg').src = src;
+  document.getElementById('photoModal').classList.remove('hidden');
+}
 
 document.getElementById('loginBtn').addEventListener('click', () => {
   const username = document.getElementById('username').value.trim();
@@ -222,12 +281,13 @@ document.getElementById('logoutBtn').addEventListener('click', () => showLogin()
 document.getElementById('refreshBtn').addEventListener('click', loadAll);
 document.getElementById('loadRequestsBtn').addEventListener('click', loadRequests);
 
+const allTabs = ['summary','pending','manual','requests','issues','workshops','employees','users'];
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
   t.classList.add('active');
-  ['summary','pending','requests','issues','workshops','employees','users'].forEach(k => {
-    document.getElementById('tab' + k[0].toUpperCase() + k.slice(1)).style.display =
-      (k === t.dataset.tab) ? '' : 'none';
+  allTabs.forEach(k => {
+    const el = document.getElementById('tab' + k[0].toUpperCase() + k.slice(1));
+    if (el) el.style.display = (k === t.dataset.tab) ? '' : 'none';
   });
   if (t.dataset.tab === 'workshops') loadWorkshops();
   if (t.dataset.tab === 'employees') loadEmployees();
@@ -251,8 +311,10 @@ function loadAll() {
     setBadge('badgeIss', d.kpi.open_issues);
 
     workshopsCache = d.workshops || [];
+    employeesCache = d.employees || [];
     fillWorkshopSelects();
-    renderSummary(d.summary || []);
+    fillEmployeeSelects();
+    renderSummaryGrouped(d.summary || []);
     renderPending(d.pending_attendance || []);
   });
 }
@@ -272,16 +334,58 @@ function fillWorkshopSelects() {
   });
 }
 
-function renderSummary(rows) {
-  const body = document.getElementById('summaryBody');
-  body.innerHTML = rows.length ? '' : '<tr><td colspan="7" class="empty-row">داده‌ای وجود ندارد.</td></tr>';
-  rows.forEach(r => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = '<td>' + esc(r.employee_code) + '</td><td>' + esc(r.full_name) + '</td><td>' + esc(r.workshop_name) + '</td><td>' + esc(r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString('fa-IR') : '-') + '</td><td>' + esc(r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString('fa-IR') : '-') + '</td><td>' + esc(r.worked_hours || '-') + '</td><td>' + esc(r.status) + '</td>';
-    body.appendChild(tr);
-  });
+function fillEmployeeSelects() {
+  const options = '<option value="">— انتخاب کارمند —</option>' + employeesCache.map(e => {
+    const ws = workshopsCache.find(w => String(w.id) === String(e.assigned_workshop_id));
+    return `<option value="${esc(e.id)}">${esc(e.full_name)} (${esc(e.employee_code)}) — ${esc(ws ? ws.name : '-')}</option>`;
+  }).join('');
+  const el = document.getElementById('manualEmployee');
+  if (el) el.innerHTML = options;
 }
 
+// ─── Summary grouped by workshop ─────────────────────────────────────
+function renderSummaryGrouped(rows) {
+  const container = document.getElementById('summaryGrouped');
+  if (!rows.length) {
+    container.innerHTML = '<div class="notice">داده‌ای وجود ندارد.</div>';
+    return;
+  }
+
+  const groups = {};
+  rows.forEach(r => {
+    const wsName = r.workshop_name || 'بدون کارگاه';
+    if (!groups[wsName]) groups[wsName] = [];
+    groups[wsName].push(r);
+  });
+
+  let html = '';
+  Object.keys(groups).sort().forEach(wsName => {
+    const group = groups[wsName];
+    const present = group.filter(r => r.status !== 'غایب').length;
+    html += `<div class="ws-group">
+      <div class="ws-group-title">
+        🏭 ${esc(wsName)}
+        <span class="ws-count">(${present} حاضر از ${group.length} نفر)</span>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>کد</th><th>نام</th><th>ورود</th><th>خروج</th><th>ساعت کاری</th><th>وضعیت</th></tr></thead><tbody>`;
+    group.forEach(r => {
+      const statusClass = r.status === 'غایب' ? 'bad' : r.status === 'در حال کار' ? 'warn' : 'ok';
+      html += `<tr>
+        <td>${esc(r.employee_code)}</td>
+        <td>${esc(r.full_name)}</td>
+        <td>${r.check_in_time ? new Date(r.check_in_time).toLocaleTimeString('fa-IR') : '-'}</td>
+        <td>${r.check_out_time ? new Date(r.check_out_time).toLocaleTimeString('fa-IR') : '-'}</td>
+        <td>${esc(r.worked_hours || '-')}</td>
+        <td><span class="pill ${statusClass}">${esc(r.status)}</span></td>
+      </tr>`;
+    });
+    html += '</tbody></table></div></div>';
+  });
+
+  container.innerHTML = html;
+}
+
+// ─── Pending photo review ────────────────────────────────────────────
 function loadPendingAttendance() {
   apiGet('admin-dashboard').then(res => {
     if (!res.ok) return showLogin(res.error);
@@ -291,11 +395,11 @@ function loadPendingAttendance() {
 
 function renderPending(rows) {
   const body = document.getElementById('pendingBody');
-  body.innerHTML = rows.length ? '' : '<tr><td colspan="6" class="empty-row">موردی برای تأیید نیست.</td></tr>';
+  body.innerHTML = rows.length ? '' : '<tr><td colspan="6" class="empty-row">موردی برای بررسی نیست.</td></tr>';
   rows.forEach(r => {
     const tr = document.createElement('tr');
-    const face = r.face_image ? `<img src="${esc(r.face_image)}" class="face-thumb">` : '-';
-    tr.innerHTML = `<td>${face}</td><td>${esc(r.employee_code)}</td><td>${esc(r.full_name)}</td><td>${r.type === 'check-in' ? 'ورود' : 'خروج'}</td><td>${new Date(r.timestamp).toLocaleTimeString('fa-IR')}</td><td><div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div></td>`;
+    const photo = r.photo_image ? `<img src="${esc(r.photo_image)}" class="photo-thumb" onclick="showPhoto(this.src)">` : '-';
+    tr.innerHTML = `<td>${photo}</td><td>${esc(r.employee_code)}</td><td>${esc(r.full_name)}</td><td>${r.type === 'check-in' ? 'ورود' : 'خروج'}</td><td>${new Date(r.timestamp).toLocaleTimeString('fa-IR')}</td><td><div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div></td>`;
     const btns = tr.querySelectorAll('button');
     btns[0].onclick = () => api('review-attendance', { record_id: r.id, decision: 'approve' }).then(loadAll);
     btns[1].onclick = () => api('review-attendance', { record_id: r.id, decision: 'reject' }).then(loadAll);
@@ -303,6 +407,32 @@ function renderPending(rows) {
   });
 }
 
+// ─── Manual attendance ───────────────────────────────────────────────
+document.getElementById('manualBtn').addEventListener('click', () => {
+  const empId = document.getElementById('manualEmployee').value;
+  const date = document.getElementById('manualDate').value;
+  const cin = document.getElementById('manualIn').value;
+  const cout = document.getElementById('manualOut').value;
+  const msg = document.getElementById('manualMsg');
+  msg.textContent = '';
+  if (!empId) return msg.textContent = 'کارمند را انتخاب کنید.';
+  if (!cin && !cout) return msg.textContent = 'حداقل یکی از ورود یا خروج را وارد کنید.';
+
+  api('manual-attendance', {
+    employee_id: empId,
+    check_in: cin ? date + 'T' + cin + ':00' : null,
+    check_out: cout ? date + 'T' + cout + ':00' : null
+  }).then(res => {
+    if (!res.ok) return msg.textContent = res.error;
+    msg.textContent = 'ثبت دستی با موفقیت انجام شد.';
+    msg.style.color = 'var(--success)';
+    document.getElementById('manualIn').value = '';
+    document.getElementById('manualOut').value = '';
+    loadAll();
+  });
+});
+
+// ─── Requests ────────────────────────────────────────────────────────
 function loadRequests() {
   apiGet('requests', { status: document.getElementById('requestFilter').value }).then(res => {
     const body = document.getElementById('requestsBody');
@@ -311,7 +441,7 @@ function loadRequests() {
     body.innerHTML = rows.length ? '' : '<tr><td colspan="8" class="empty-row">درخواستی نیست.</td></tr>';
     rows.forEach(r => {
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${esc(r.employee_id)}</td><td>${r.request_type === 'leave' ? 'مرخصی' : 'ماموریت'}</td><td>${r.duration_type === 'daily' ? 'روزانه' : 'ساعتی'}</td><td>${esc(r.start_time)}</td><td>${esc(r.end_time || '-')}</td><td>${esc(r.reason || '')}</td><td>${badge(r.status)}</td><td>${r.status === 'pending' ? '<div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div>' : '-'}</td>`;
+      tr.innerHTML = `<td>${esc(empName(r.employee_id))}</td><td>${r.request_type === 'leave' ? 'مرخصی' : 'ماموریت'}</td><td>${r.duration_type === 'daily' ? 'روزانه' : 'ساعتی'}</td><td>${esc(r.start_time)}</td><td>${esc(r.end_time || '-')}</td><td>${esc(r.reason || '')}</td><td>${badgePill(r.status)}</td><td>${r.status === 'pending' ? '<div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div>' : '-'}</td>`;
       if (r.status === 'pending') {
         const btns = tr.querySelectorAll('button');
         btns[0].onclick = () => api('decide-request', { request_id: r.id, decision: 'approved', note: '' }).then(loadAll);
@@ -322,6 +452,7 @@ function loadRequests() {
   });
 }
 
+// ─── Issues ──────────────────────────────────────────────────────────
 function loadIssues() {
   apiGet('issues', { status: 'pending' }).then(res => {
     const body = document.getElementById('issuesBody');
@@ -331,7 +462,7 @@ function loadIssues() {
     rows.forEach(r => {
       const tr = document.createElement('tr');
       const type = r.issue_type === 'correction' ? 'تصحیح' : 'خروج ثبت‌نشده';
-      tr.innerHTML = `<td>${esc(r.employee_id)}</td><td>${type}</td><td>${esc(r.work_date)}</td><td>${esc(r.requested_check_in || '-')}</td><td>${esc(r.requested_check_out || '-')}</td><td>${esc(r.reason || '')}</td><td>${badge(r.status)}</td><td><div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div></td>`;
+      tr.innerHTML = `<td>${esc(empName(r.employee_id))}</td><td>${type}</td><td>${esc(r.work_date)}</td><td>${esc(r.requested_check_in || '-')}</td><td>${esc(r.requested_check_out || '-')}</td><td>${esc(r.reason || '')}</td><td>${badgePill(r.status)}</td><td><div class="actions"><button class="btn primary small">تأیید</button><button class="btn danger small">رد</button></div></td>`;
       const btns = tr.querySelectorAll('button');
       btns[0].onclick = () => api('decide-issue', { issue_id: r.id, decision: 'approved', note: '' }).then(loadAll);
       btns[1].onclick = () => api('decide-issue', { issue_id: r.id, decision: 'rejected', note: '' }).then(loadAll);
@@ -340,18 +471,20 @@ function loadIssues() {
   });
 }
 
+// ─── Workshops ───────────────────────────────────────────────────────
 function loadWorkshops() {
   apiGet('workshops').then(res => {
     if (!res.ok) return;
     workshopsCache = res.data || [];
     fillWorkshopSelects();
     const body = document.getElementById('workshopsBody');
-    body.innerHTML = workshopsCache.length ? '' : '<tr><td colspan="3" class="empty-row">کارگاهی نیست.</td></tr>';
+    body.innerHTML = workshopsCache.length ? '' : '<tr><td colspan="6" class="empty-row">کارگاهی نیست.</td></tr>';
     workshopsCache.forEach(w => {
       const tr = document.createElement('tr');
       tr.innerHTML = `<td>${esc(w.name)}</td>
-        <td><select data-ws="${esc(w.id)}"><option value="face"${w.method==='face'?' selected':''}>اسکن چهره</option><option value="supervisor"${w.method==='supervisor'?' selected':''}>تأیید سرپرست</option><option value="both"${w.method==='both'?' selected':''}>هر دو</option></select></td>
-        <td><span class="pill ok">${methodLabel(w.method)}</span></td>`;
+        <td><span class="pill">${methodLabel(w.method)}</span></td>
+        <td>${w.lat || '-'}</td><td>${w.lng || '-'}</td><td>${w.radius || '-'}</td>
+        <td><select data-ws="${esc(w.id)}"><option value="gps"${w.method==='gps'?' selected':''}>GPS</option><option value="photo"${w.method==='photo'?' selected':''}>عکس</option><option value="both"${w.method==='both'?' selected':''}>GPS + عکس</option></select></td>`;
       tr.querySelector('select').onchange = e => {
         api('set-method', { workshop_id: w.id, method: e.target.value }).then(r => {
           if (r.ok) loadWorkshops();
@@ -366,24 +499,31 @@ function loadWorkshops() {
 document.getElementById('wsAddBtn').addEventListener('click', () => {
   const name = document.getElementById('wsName').value.trim();
   const method = document.getElementById('wsMethod').value;
+  const lat = document.getElementById('wsLat').value;
+  const lng = document.getElementById('wsLng').value;
+  const radius = document.getElementById('wsRadius').value;
+  const max_accuracy = document.getElementById('wsAccuracy').value;
   if (!name) return alert('نام کارگاه را وارد کنید.');
-  api('save-workshop', { name, method }).then(res => {
+  api('save-workshop', { name, method, lat: lat || null, lng: lng || null, radius: radius || 200, max_accuracy: max_accuracy || 250 }).then(res => {
     if (!res.ok) return alert(res.error);
     document.getElementById('wsName').value = '';
+    document.getElementById('wsLat').value = '';
+    document.getElementById('wsLng').value = '';
     loadWorkshops(); loadAll();
   });
 });
 
+// ─── Employees ───────────────────────────────────────────────────────
 function loadEmployees() {
   apiGet('employees').then(res => {
     if (!res.ok) return;
     const body = document.getElementById('employeesBody');
     const rows = res.data || [];
-    body.innerHTML = rows.length ? '' : '<tr><td colspan="4" class="empty-row">کارمندی نیست.</td></tr>';
+    body.innerHTML = rows.length ? '' : '<tr><td colspan="3" class="empty-row">کارمندی نیست.</td></tr>';
     rows.forEach(e => {
       const ws = workshopsCache.find(w => String(w.id) === String(e.assigned_workshop_id));
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${esc(e.full_name)}</td><td>${esc(e.employee_code)}</td><td>${esc(ws ? ws.name : '-')}</td><td>${e.face_descriptor ? '<span class="pill ok">✓</span>' : '<span class="pill bad">✗</span>'}</td>`;
+      tr.innerHTML = `<td>${esc(e.full_name)}</td><td>${esc(e.employee_code)}</td><td>${esc(ws ? ws.name : '-')}</td>`;
       body.appendChild(tr);
     });
   });
@@ -402,6 +542,7 @@ document.getElementById('empAddBtn').addEventListener('click', () => {
   });
 });
 
+// ─── Panel users ─────────────────────────────────────────────────────
 document.getElementById('addUserBtn').addEventListener('click', () => api('add-user', {
   username: document.getElementById('newUsername').value.trim(),
   password: document.getElementById('newPassword').value,

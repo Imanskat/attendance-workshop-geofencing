@@ -1,6 +1,7 @@
 const MIN_SECONDS_BETWEEN_RECORDS = 60;
 const ADMIN_SESSION_TTL_SECONDS = 6 * 60 * 60;
 const SUPERVISOR_ROLES = new Set(['admin', 'supervisor']);
+const MAX_SPEED_KMH = 250;
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
@@ -59,6 +60,17 @@ function tehranDateKey(date = new Date()) {
   }).format(date);
 }
 
+// ─── Haversine ───────────────────────────────────────────────────────────
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 // ─── Employees ───────────────────────────────────────────────────────────
 async function findEmployeeByCode(db, code) {
   return db.prepare('SELECT * FROM employees WHERE employee_code = ?').bind(code).first();
@@ -87,29 +99,9 @@ async function login(db, employeeCode, pin) {
       id: employee.id,
       full_name: employee.full_name,
       employee_code: employee.employee_code,
-      has_face: !!employee.face_descriptor,
       workshop: workshop || null
     }
   };
-}
-
-// ─── Face descriptor ─────────────────────────────────────────────────────
-async function saveFace(db, payload) {
-  const emp = await findEmployeeById(db, payload.employee_id);
-  if (!emp) return { ok: false, error: 'کارمند یافت نشد.' };
-  if (String(emp.pin) !== String(payload.pin)) return { ok: false, error: 'برای ثبت چهره، پین را تأیید کنید.' };
-  if (!Array.isArray(payload.descriptor) || payload.descriptor.length < 64) {
-    return { ok: false, error: 'داده چهره نامعتبر است.' };
-  }
-  await db.prepare('UPDATE employees SET face_descriptor = ? WHERE id = ?')
-    .bind(JSON.stringify(payload.descriptor), emp.id).run();
-  return { ok: true };
-}
-
-async function getFace(db, employeeId) {
-  const emp = await findEmployeeById(db, employeeId);
-  if (!emp || !emp.face_descriptor) return { ok: true, data: { descriptor: null } };
-  return { ok: true, data: { descriptor: JSON.parse(emp.face_descriptor) } };
 }
 
 // ─── Attendance ──────────────────────────────────────────────────────────
@@ -121,18 +113,18 @@ async function getAttendanceHistory(db, employeeId) {
 
 async function getLastRecord(db, employeeId) {
   const accepted = (await getAttendanceHistory(db, employeeId))
-    .filter(r => r.status === 'accepted' || r.status === 'pending_supervisor');
+    .filter(r => r.status === 'accepted' || r.status === 'pending_review');
   return accepted.length ? accepted[0] : null;
 }
 
-async function logAttendance(db, employeeId, type, faceImage, deviceInfo, status) {
+async function logAttendance(db, employeeId, type, lat, lng, accuracy, distanceM, photoImage, deviceInfo, status) {
   const id = uuid();
   const timestamp = new Date().toISOString();
   await db.prepare(
-    `INSERT INTO attendance_records (id, employee_id, type, timestamp, face_image, device_info, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).bind(id, employeeId, type, timestamp, faceImage || null, deviceInfo || null, status).run();
-  return { id, employee_id: employeeId, type, timestamp, face_image: faceImage, status };
+    `INSERT INTO attendance_records (id, employee_id, type, timestamp, lat, lng, accuracy, distance_m, photo_image, device_info, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(id, employeeId, type, timestamp, lat || null, lng || null, accuracy || null, distanceM || null, photoImage || null, deviceInfo || null, status).run();
+  return { id, employee_id: employeeId, type, timestamp, status };
 }
 
 async function ensureOpenShiftIssue(db, employeeId) {
@@ -159,30 +151,59 @@ async function recordAttendance(db, payload, type) {
   const workshop = employee.assigned_workshop_id ? await getWorkshopById(db, employee.assigned_workshop_id) : null;
   if (!workshop) return { ok: false, error: 'کارگاه تخصیص‌یافته یافت نشد.' };
 
-  const method = workshop.method || 'face';
-  const faceImage = String(payload.face_image || '').slice(0, 200000) || null;
-  const deviceInfo = String(payload.device_info || '').slice(0, 500);
-  const faceVerified = !!payload.face_verified;
+  const method = workshop.method || 'gps';
+  const needGps = method === 'gps' || method === 'both';
+  const needPhoto = method === 'photo' || method === 'both';
 
-  // Face required if method is 'face' or 'both'
-  if ((method === 'face' || method === 'both')) {
-    if (!employee.face_descriptor) {
-      return { ok: false, error: 'ابتدا چهره خود را در پروفایل ثبت کنید.' };
+  const lat = Number(payload.lat) || 0;
+  const lng = Number(payload.lng) || 0;
+  const accuracy = Number(payload.accuracy) || 0;
+  const photoImage = String(payload.photo_image || '').slice(0, 300000) || null;
+  const deviceInfo = String(payload.device_info || '').slice(0, 500);
+
+  let distanceM = null;
+
+  // GPS validation
+  if (needGps) {
+    if (!lat || !lng) return { ok: false, error: 'موقعیت GPS دریافت نشد.' };
+    const maxAccuracy = workshop.max_accuracy || 250;
+    if (accuracy > maxAccuracy) {
+      return { ok: false, error: `دقت GPS ضعیف است (${Math.round(accuracy)}m). حداکثر مجاز: ${maxAccuracy}m. لطفاً در فضای باز امتحان کنید.` };
     }
-    if (!faceVerified) {
-      return { ok: false, error: 'احراز چهره ناموفق بود.' };
+    if (!workshop.lat || !workshop.lng) {
+      return { ok: false, error: 'موقعیت کارگاه تعریف نشده است. با ادمین تماس بگیرید.' };
     }
-    if (!faceImage) {
-      return { ok: false, error: 'تصویر چهره ارسال نشده است.' };
+    distanceM = haversineMeters(lat, lng, workshop.lat, workshop.lng);
+    const radius = workshop.radius || 200;
+    if (distanceM > radius) {
+      await logAttendance(db, employee.id, type, lat, lng, accuracy, distanceM, photoImage, deviceInfo, 'rejected_geofence');
+      return { ok: false, error: `شما ${Math.round(distanceM)} متر از کارگاه فاصله دارید (حداکثر مجاز: ${radius}m).` };
     }
   }
 
+  // Photo validation
+  if (needPhoto && !photoImage) {
+    return { ok: false, error: 'عکس ارسال نشده است. لطفاً عکس بگیرید.' };
+  }
+
+  // Duplicate / sequence checks
   const lastRecord = await getLastRecord(db, employee.id);
   if (lastRecord) {
     const secondsSinceLast = (Date.now() - new Date(lastRecord.timestamp).getTime()) / 1000;
     if (secondsSinceLast < MIN_SECONDS_BETWEEN_RECORDS) {
       return { ok: false, error: 'یک ثبت اخیر برای شما وجود دارد. کمی صبر کنید.' };
     }
+
+    // Anti-spoofing: speed check
+    if (needGps && lastRecord.lat && lastRecord.lng) {
+      const prevDist = haversineMeters(lat, lng, lastRecord.lat, lastRecord.lng);
+      const hours = secondsSinceLast / 3600;
+      if (hours > 0 && (prevDist / 1000) / hours > MAX_SPEED_KMH) {
+        await logAttendance(db, employee.id, type, lat, lng, accuracy, distanceM, photoImage, deviceInfo, 'rejected_speed');
+        return { ok: false, error: 'سرعت جابجایی غیرطبیعی تشخیص داده شد.' };
+      }
+    }
+
     const lastDate = tehranDateKey(new Date(lastRecord.timestamp));
     const currentDate = tehranDateKey(new Date());
     if (lastRecord.type === 'check-in' && lastDate !== currentDate) {
@@ -199,19 +220,15 @@ async function recordAttendance(db, payload, type) {
     return { ok: false, error: 'سابقه ورود برای ثبت خروج یافت نشد.' };
   }
 
-  // Method decides status
-  const status = (method === 'supervisor' || method === 'both') ? 'pending_supervisor' : 'accepted';
-  const record = await logAttendance(db, employee.id, type, faceImage, deviceInfo, status);
+  // For photo method: pending_review so admin checks the photo
+  const status = needPhoto ? 'pending_review' : 'accepted';
+  const record = await logAttendance(db, employee.id, type, lat, lng, accuracy, distanceM, photoImage, deviceInfo, status);
 
-  return {
-    ok: true,
-    data: {
-      message: status === 'pending_supervisor'
-        ? (type === 'check-in' ? 'ورود ثبت شد و منتظر تأیید سرپرست است.' : 'خروج ثبت شد و منتظر تأیید سرپرست است.')
-        : (type === 'check-in' ? 'ورود با موفقیت ثبت شد.' : 'خروج با موفقیت ثبت شد.'),
-      record
-    }
-  };
+  const msg = status === 'pending_review'
+    ? (type === 'check-in' ? 'ورود ثبت شد و منتظر بررسی عکس توسط مدیر است.' : 'خروج ثبت شد و منتظر بررسی عکس توسط مدیر است.')
+    : (type === 'check-in' ? 'ورود با موفقیت ثبت شد.' : 'خروج با موفقیت ثبت شد.');
+
+  return { ok: true, data: { message: msg, record } };
 }
 
 async function getLastStatus(db, employeeId) {
@@ -229,7 +246,6 @@ async function reviewAttendance(db, secret, token, recordId, decision) {
   const rec = await db.prepare('SELECT * FROM attendance_records WHERE id = ?').bind(recordId).first();
   if (!rec) return { ok: false, error: 'رکورد یافت نشد.' };
 
-  // Supervisor may only review employees in own workshop
   if (admin.role === 'supervisor') {
     const emp = await findEmployeeById(db, rec.employee_id);
     if (!emp || String(emp.assigned_workshop_id) !== String(admin.assigned_workshop_id)) {
@@ -239,8 +255,37 @@ async function reviewAttendance(db, secret, token, recordId, decision) {
 
   const status = decision === 'approve' ? 'accepted' : 'rejected';
   await db.prepare(
-    'UPDATE attendance_records SET status = ?, supervisor_id = ?, reviewed_at = ? WHERE id = ?'
-  ).bind(status, admin.id, new Date().toISOString(), recordId).run();
+    'UPDATE attendance_records SET status = ? WHERE id = ?'
+  ).bind(status, recordId).run();
+  return { ok: true };
+}
+
+// ─── Manual attendance (admin only) ──────────────────────────────────────
+async function manualAttendance(db, secret, token, payload) {
+  const adminId = await verifyAdminToken(secret, token);
+  if (!adminId) return { ok: false, error: 'نیاز به ورود مجدد دارید.' };
+  const admin = await db.prepare('SELECT * FROM admins WHERE id = ?').bind(adminId).first();
+  if (!admin || admin.role !== 'admin') return { ok: false, error: 'فقط ادمین می‌تواند ثبت دستی انجام دهد.' };
+
+  const employee = await findEmployeeById(db, payload.employee_id);
+  if (!employee) return { ok: false, error: 'کارمند یافت نشد.' };
+
+  const checkIn = String(payload.check_in || '').trim();
+  const checkOut = String(payload.check_out || '').trim();
+  if (!checkIn && !checkOut) return { ok: false, error: 'حداقل یکی از ورود یا خروج را وارد کنید.' };
+
+  if (checkIn) {
+    await db.prepare(
+      `INSERT INTO attendance_records (id, employee_id, type, timestamp, status, device_info)
+       VALUES (?, ?, 'check-in', ?, 'accepted', 'manual-admin')`
+    ).bind(uuid(), employee.id, checkIn).run();
+  }
+  if (checkOut) {
+    await db.prepare(
+      `INSERT INTO attendance_records (id, employee_id, type, timestamp, status, device_info)
+       VALUES (?, ?, 'check-out', ?, 'accepted', 'manual-admin')`
+    ).bind(uuid(), employee.id, checkOut).run();
+  }
   return { ok: true };
 }
 
@@ -262,11 +307,10 @@ async function createRequest(db, payload, requestType) {
   return { ok: true };
 }
 
-async function listRequests(db, status, employeeId, requestType) {
+async function listRequests(db, status, employeeId) {
   const clauses = [], binds = [];
   if (status) { clauses.push('status = ?'); binds.push(status); }
   if (employeeId) { clauses.push('employee_id = ?'); binds.push(employeeId); }
-  if (requestType) { clauses.push('request_type = ?'); binds.push(requestType); }
   const sql = `SELECT * FROM time_off_requests ${clauses.length ? 'WHERE ' + clauses.join(' AND ') : ''} ORDER BY requested_at DESC`;
   return (await db.prepare(sql).bind(...binds).all()).results;
 }
@@ -324,7 +368,6 @@ async function decideIssue(db, secret, token, issueId, decision, note) {
     `UPDATE attendance_issues SET status = ?, decided_at = ?, decided_by = ?, decision_note = ? WHERE id = ?`
   ).bind(decision, new Date().toISOString(), admin.username, String(note || '').slice(0, 500), issueId).run();
 
-  // If approved correction — insert accepted attendance records
   if (decision === 'approved' && issue.issue_type === 'correction') {
     if (issue.requested_check_in) {
       await db.prepare(
@@ -359,7 +402,7 @@ async function getDailySummary(db, dateStr, workshopId) {
   const workshops = await getWorkshops(db);
   const allRecords = (await db.prepare('SELECT * FROM attendance_records').all()).results;
   const records = allRecords.filter(r =>
-    (r.status === 'accepted' || r.status === 'pending_supervisor') &&
+    (r.status === 'accepted' || r.status === 'pending_review') &&
     tehranDateKey(new Date(r.timestamp)) === targetKey
   );
 
@@ -380,6 +423,7 @@ async function getDailySummary(db, dateStr, workshopId) {
         employee_id: emp.id,
         full_name: emp.full_name,
         employee_code: emp.employee_code,
+        workshop_id: emp.assigned_workshop_id || '',
         workshop_name: workshop ? workshop.name : '',
         check_in_time: checkIn ? checkIn.timestamp : '',
         check_out_time: checkOut ? checkOut.timestamp : '',
@@ -395,11 +439,11 @@ async function listPendingAttendance(db, workshopId) {
   const sql = workshopId
     ? `SELECT r.*, e.full_name, e.employee_code FROM attendance_records r
        JOIN employees e ON e.id = r.employee_id
-       WHERE r.status = 'pending_supervisor' AND e.assigned_workshop_id = ?
+       WHERE r.status = 'pending_review' AND e.assigned_workshop_id = ?
        ORDER BY r.timestamp DESC LIMIT 100`
     : `SELECT r.*, e.full_name, e.employee_code FROM attendance_records r
        JOIN employees e ON e.id = r.employee_id
-       WHERE r.status = 'pending_supervisor'
+       WHERE r.status = 'pending_review'
        ORDER BY r.timestamp DESC LIMIT 100`;
   const stmt = workshopId ? db.prepare(sql).bind(workshopId) : db.prepare(sql);
   return (await stmt.all()).results;
@@ -411,11 +455,11 @@ async function exportAttendanceCsv(db, dateStr) {
   const filtered = dateStr
     ? allRecords.filter(r => tehranDateKey(new Date(r.timestamp)) === dateStr)
     : allRecords;
-  const header = ['id', 'employee_code', 'full_name', 'type', 'timestamp', 'status'];
+  const header = ['id', 'employee_code', 'full_name', 'type', 'timestamp', 'lat', 'lng', 'accuracy', 'distance_m', 'status'];
   const lines = [header.join(',')];
   filtered.forEach(r => {
     const emp = employees.find(e => String(e.id) === String(r.employee_id));
-    lines.push([r.id, emp ? emp.employee_code : '', emp ? emp.full_name : '', r.type, r.timestamp, r.status]
+    lines.push([r.id, emp ? emp.employee_code : '', emp ? emp.full_name : '', r.type, r.timestamp, r.lat || '', r.lng || '', r.accuracy || '', r.distance_m || '', r.status]
       .map(csvEscape).join(','));
   });
   return lines.join('\n');
@@ -428,7 +472,7 @@ async function getDashboard(db, admin) {
   const todayKey = tehranDateKey();
   const allRecords = (await db.prepare('SELECT * FROM attendance_records').all()).results;
   const todayRecords = allRecords.filter(r =>
-    (r.status === 'accepted' || r.status === 'pending_supervisor') &&
+    (r.status === 'accepted' || r.status === 'pending_review') &&
     tehranDateKey(new Date(r.timestamp)) === todayKey
   );
   const requests = await listRequests(db, 'pending');
@@ -464,14 +508,21 @@ async function saveWorkshop(db, secret, token, payload) {
   const admin = await db.prepare('SELECT * FROM admins WHERE id = ?').bind(adminId).first();
   if (!admin || admin.role !== 'admin') return { ok: false, error: 'دسترسی غیرمجاز.' };
   const name = String(payload.name || '').trim();
-  const method = ['face', 'supervisor', 'both'].includes(payload.method) ? payload.method : 'face';
+  const method = ['gps', 'photo', 'both'].includes(payload.method) ? payload.method : 'gps';
+  const lat = payload.lat ? Number(payload.lat) : null;
+  const lng = payload.lng ? Number(payload.lng) : null;
+  const radius = payload.radius ? Number(payload.radius) : 200;
+  const maxAccuracy = payload.max_accuracy ? Number(payload.max_accuracy) : 250;
   if (!name) return { ok: false, error: 'نام کارگاه الزامی است.' };
+  if ((method === 'gps' || method === 'both') && (!lat || !lng)) {
+    return { ok: false, error: 'برای روش GPS، موقعیت جغرافیایی کارگاه الزامی است.' };
+  }
   if (payload.id) {
-    await db.prepare('UPDATE workshops SET name = ?, method = ? WHERE id = ?')
-      .bind(name, method, payload.id).run();
+    await db.prepare('UPDATE workshops SET name = ?, method = ?, lat = ?, lng = ?, radius = ?, max_accuracy = ? WHERE id = ?')
+      .bind(name, method, lat, lng, radius, maxAccuracy, payload.id).run();
   } else {
-    await db.prepare('INSERT INTO workshops (id, name, method) VALUES (?, ?, ?)')
-      .bind(uuid(), name, method).run();
+    await db.prepare('INSERT INTO workshops (id, name, method, lat, lng, radius, max_accuracy) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .bind(uuid(), name, method, lat, lng, radius, maxAccuracy).run();
   }
   return { ok: true };
 }
@@ -481,7 +532,7 @@ async function setWorkshopMethod(db, secret, token, workshopId, method) {
   if (!adminId) return { ok: false, error: 'نیاز به ورود مجدد دارید.' };
   const admin = await db.prepare('SELECT * FROM admins WHERE id = ?').bind(adminId).first();
   if (!admin || admin.role !== 'admin') return { ok: false, error: 'دسترسی غیرمجاز.' };
-  if (!['face', 'supervisor', 'both'].includes(method)) return { ok: false, error: 'روش نامعتبر.' };
+  if (!['gps', 'photo', 'both'].includes(method)) return { ok: false, error: 'روش نامعتبر.' };
   await db.prepare('UPDATE workshops SET method = ? WHERE id = ?').bind(method, workshopId).run();
   return { ok: true };
 }
@@ -543,8 +594,6 @@ export async function onRequestGet({ request, env }) {
         return json({ ok: true, data: await getAttendanceHistory(db, url.searchParams.get('employeeId')) });
       case 'last-status':
         return json({ ok: true, data: await getLastStatus(db, url.searchParams.get('employeeId')) });
-      case 'get-face':
-        return json(await getFace(db, url.searchParams.get('employeeId')));
       case 'admin-summary': {
         const adminId = await verifyAdminToken(env.ADMIN_TOKEN_SECRET, url.searchParams.get('token'));
         if (!adminId) return json({ ok: false, error: 'نیاز به ورود مجدد به پنل مدیر دارید.' }, 401);
@@ -589,21 +638,21 @@ export async function onRequestPost({ request, env }) {
 
   try {
     switch (action) {
-      case 'login':          return json(await login(db, payload.employee_code, payload.pin));
-      case 'save-face':      return json(await saveFace(db, payload));
-      case 'check-in':       return json(await recordAttendance(db, payload, 'check-in'));
-      case 'check-out':      return json(await recordAttendance(db, payload, 'check-out'));
-      case 'admin-login':    return json(await adminLogin(db, env.ADMIN_TOKEN_SECRET, payload.username, payload.password));
-      case 'add-user':       return json(await addAdminUser(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
-      case 'save-workshop':  return json(await saveWorkshop(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
-      case 'set-method':     return json(await setWorkshopMethod(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.workshop_id, payload.method));
-      case 'save-employee':  return json(await saveEmployee(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
-      case 'request-leave':  return json(await createRequest(db, payload, 'leave'));
-      case 'request-mission': return json(await createRequest(db, payload, 'mission'));
+      case 'login':            return json(await login(db, payload.employee_code, payload.pin));
+      case 'check-in':         return json(await recordAttendance(db, payload, 'check-in'));
+      case 'check-out':        return json(await recordAttendance(db, payload, 'check-out'));
+      case 'admin-login':      return json(await adminLogin(db, env.ADMIN_TOKEN_SECRET, payload.username, payload.password));
+      case 'add-user':         return json(await addAdminUser(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
+      case 'save-workshop':    return json(await saveWorkshop(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
+      case 'set-method':       return json(await setWorkshopMethod(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.workshop_id, payload.method));
+      case 'save-employee':    return json(await saveEmployee(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
+      case 'manual-attendance': return json(await manualAttendance(db, env.ADMIN_TOKEN_SECRET, payload.token, payload));
+      case 'request-leave':    return json(await createRequest(db, payload, 'leave'));
+      case 'request-mission':  return json(await createRequest(db, payload, 'mission'));
       case 'request-correction': return json(await createCorrection(db, payload));
       case 'review-attendance': return json(await reviewAttendance(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.record_id, payload.decision));
-      case 'decide-request': return json(await decideRequest(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.request_id, payload.decision, payload.note));
-      case 'decide-issue':   return json(await decideIssue(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.issue_id, payload.decision, payload.note));
+      case 'decide-request':   return json(await decideRequest(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.request_id, payload.decision, payload.note));
+      case 'decide-issue':     return json(await decideIssue(db, env.ADMIN_TOKEN_SECRET, payload.token, payload.issue_id, payload.decision, payload.note));
       default:
         return json({ ok: false, error: 'عملیات نامعتبر است.' }, 400);
     }

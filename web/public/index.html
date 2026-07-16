@@ -35,9 +35,15 @@
 
     .method-pill { display:inline-flex; align-items:center; gap:6px; background:var(--primary-light); color:var(--primary-dark); font-size:12px; padding:6px 12px; border-radius:20px; margin-bottom:16px; }
 
+    .gps-status { background:#f9fafb; border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:12px; font-size:13px; }
+    .gps-status .gps-row { display:flex; justify-content:space-between; align-items:center; }
+    .gps-status .gps-label { color:var(--muted); }
+    .gps-status .gps-val { font-weight:600; }
+    .gps-ok { color:var(--success); }
+    .gps-bad { color:var(--danger); }
+    .gps-wait { color:var(--warning); }
+
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 6px; }
-    .face-notice { background:#fffbeb; border:1px solid #fde68a; color:#92400e; padding:10px 12px; border-radius:12px; font-size:13px; margin-bottom:10px; }
-    .face-notice button { background:none; border:none; color:var(--primary-dark); font-weight:600; text-decoration:underline; cursor:pointer; padding:0; margin-right:4px; }
 
     .tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin:16px 0 12px; }
     .tab { flex:1; padding:10px 4px; background:none; border:none; border-bottom:2px solid transparent; color:var(--muted); font-family:inherit; font-size:13px; cursor:pointer; font-weight:600; }
@@ -55,16 +61,17 @@
     .record-row span:last-child { font-weight: 600; }
     .empty-record { color: var(--muted); font-size: 13.5px; text-align: center; padding: 14px 0; }
 
-    /* Face scanner modal */
-    .scan-overlay { position:fixed; inset:0; background:rgba(15,23,42,.85); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
-    .scan-modal { background:#fff; border-radius:20px; padding:20px; width:100%; max-width:420px; box-shadow:0 20px 60px rgba(0,0,0,.3); }
-    .scan-modal h3 { margin:0 0 12px; text-align:center; font-size:16px; }
+    /* Photo capture */
+    .photo-overlay { position:fixed; inset:0; background:rgba(15,23,42,.85); z-index:50; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .photo-modal { background:#fff; border-radius:20px; padding:20px; width:100%; max-width:420px; box-shadow:0 20px 60px rgba(0,0,0,.3); }
+    .photo-modal h3 { margin:0 0 12px; text-align:center; font-size:16px; }
     .video-wrap { position:relative; border-radius:14px; overflow:hidden; background:#000; margin-bottom:12px; aspect-ratio:4/3; }
     .video-wrap video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
-    .live-badge { position:absolute; top:8px; inset-inline-end:8px; background:#16a34a; color:#fff; font-size:11px; padding:3px 10px; border-radius:12px; }
-    .scan-status { text-align:center; font-size:13.5px; color:var(--muted); min-height:22px; margin-bottom:12px; }
+    .photo-actions { display:flex; gap:8px; }
+    .photo-actions .btn { flex:1; }
+    .photo-preview { width:100%; border-radius:14px; margin-bottom:12px; display:none; }
 
-    .status-pill.pending_supervisor { background:#fffbeb; color:#92400e; }
+    .status-pill.pending_review { background:#fffbeb; color:#92400e; }
     .status-pill.accepted { background:#ecfdf5; color:#047857; }
     .status-pill.rejected { background:#fef2f2; color:#b91c1c; }
 
@@ -115,13 +122,25 @@
       </div>
 
       <div id="methodPill" class="method-pill">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a6 6 0 0 1 12 0v2"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
         <span id="methodText">-</span>
       </div>
 
-      <div id="faceNotice" class="face-notice hidden">
-        هنوز چهره‌ای برای شما ثبت نشده است.
-        <button id="registerFaceBtn">ثبت چهره</button>
+      <!-- GPS Status -->
+      <div id="gpsBox" class="gps-status hidden">
+        <div class="gps-row">
+          <span class="gps-label">وضعیت GPS:</span>
+          <span id="gpsStatusText" class="gps-val gps-wait">در حال دریافت...</span>
+        </div>
+        <div class="gps-row">
+          <span class="gps-label">دقت:</span>
+          <span id="gpsAccuracy" class="gps-val">-</span>
+        </div>
+        <div class="gps-row">
+          <span class="gps-label">فاصله تا کارگاه:</span>
+          <span id="gpsDistance" class="gps-val">-</span>
+        </div>
+        <button id="gpsRetryBtn" class="btn ghost small" style="margin-top:8px;">تلاش مجدد</button>
       </div>
 
       <div class="actions">
@@ -147,7 +166,7 @@
 
       <div id="tabRequests" class="hidden">
         <div class="request-card">
-          <div class="card-title">🏖️ درخواست مرخصی</div>
+          <div class="card-title">درخواست مرخصی</div>
           <select id="leaveDuration"><option value="daily">روزانه</option><option value="hourly">ساعتی</option></select>
           <input id="leaveStart" placeholder="شروع (مثال: 2026-07-13 08:00)">
           <input id="leaveEnd" placeholder="پایان (برای ساعتی)">
@@ -155,7 +174,7 @@
           <button id="leaveBtn" class="btn primary">ارسال مرخصی</button>
         </div>
         <div class="request-card">
-          <div class="card-title">🧳 درخواست ماموریت</div>
+          <div class="card-title">درخواست ماموریت</div>
           <select id="missionDuration"><option value="daily">روزانه</option><option value="hourly">ساعتی</option></select>
           <input id="missionStart" placeholder="شروع (مثال: 2026-07-13 09:00)">
           <input id="missionEnd" placeholder="پایان (برای ساعتی)">
@@ -167,7 +186,7 @@
 
       <div id="tabCorrection" class="hidden">
         <div class="request-card">
-          <div class="card-title">✏️ درخواست تصحیح تایم</div>
+          <div class="card-title">درخواست تصحیح تایم</div>
           <input id="corDate" type="date">
           <input id="corIn" type="time" placeholder="ساعت ورود">
           <input id="corOut" type="time" placeholder="ساعت خروج">
@@ -179,37 +198,35 @@
     </section>
   </div>
 
-  <!-- Face scanner modal -->
-  <div id="scanOverlay" class="scan-overlay hidden">
-    <div class="scan-modal">
-      <h3 id="scanTitle">احراز چهره</h3>
+  <!-- Photo capture modal -->
+  <div id="photoOverlay" class="photo-overlay hidden">
+    <div class="photo-modal">
+      <h3>گرفتن عکس</h3>
       <div class="video-wrap">
-        <video id="scanVideo" autoplay muted playsinline></video>
-        <canvas id="scanCanvas" style="display:none"></canvas>
-        <div id="liveBadge" class="live-badge hidden">✓ زنده</div>
+        <video id="photoVideo" autoplay muted playsinline></video>
+        <canvas id="photoCanvas" style="display:none"></canvas>
       </div>
-      <div id="scanStatus" class="scan-status">در حال بارگذاری مدل‌ها...</div>
-      <button id="scanCancel" class="btn ghost">انصراف</button>
+      <img id="photoPreview" class="photo-preview" alt="پیش‌نمایش">
+      <div class="photo-actions">
+        <button id="photoCapture" class="btn primary">گرفتن عکس</button>
+        <button id="photoRetake" class="btn outline hidden">عکس مجدد</button>
+        <button id="photoConfirm" class="btn success hidden">تأیید و ارسال</button>
+        <button id="photoCancel" class="btn ghost">انصراف</button>
+      </div>
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
   <script>
   (function () {
     const BASE_URL = '/api';
     const STORAGE_KEY = 'workshop_attendance_employee';
-    const MODELS_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model';
-    const BLINK_EAR = 0.23;
-    const MATCH_THRESHOLD = 0.5;
 
     let employee = null;
-    let storedDescriptor = null;
-    let scanMode = null;      // 'register' | 'verify'
-    let scanResolve = null;
-    let scanStream = null;
-    let scanRAF = 0;
-    let scanLoopStarted = false;
-    let modelsLoaded = false;
+    let gpsPosition = null;
+    let gpsWatchId = null;
+    let capturedPhoto = null;
+    let photoResolve = null;
+    let photoStream = null;
 
     const el = id => document.getElementById(id);
 
@@ -223,6 +240,16 @@
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(body)
       }).then(r => r.json());
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     // ─── Login ────────────────────────────────────────────────────────
@@ -241,7 +268,6 @@
         el('loginBtn').textContent = 'ورود';
         if (!res.ok) return el('loginError').textContent = res.error || 'خطای ورود.';
         employee = res.data;
-        employee.pin = pin; // برای save-face نگه می‌داریم
         localStorage.setItem(STORAGE_KEY, JSON.stringify(employee));
         showMainScreen();
       }).catch(() => {
@@ -254,27 +280,71 @@
     el('logoutBtn').addEventListener('click', () => {
       localStorage.removeItem(STORAGE_KEY);
       employee = null;
+      stopGps();
       el('mainScreen').classList.add('hidden');
       el('loginScreen').classList.remove('hidden');
     });
 
-    async function showMainScreen() {
+    function showMainScreen() {
       el('loginScreen').classList.add('hidden');
       el('mainScreen').classList.remove('hidden');
       el('employeeName').textContent = employee.full_name;
       el('employeeAvatar').textContent = (employee.full_name || '-').trim().charAt(0);
       el('workshopName').textContent = employee.workshop ? employee.workshop.name : 'بدون کارگاه';
-      const method = employee.workshop && employee.workshop.method || 'face';
-      const methodMap = { face: 'روش ثبت: اسکن چهره', supervisor: 'روش ثبت: تأیید سرپرست', both: 'روش ثبت: چهره + تأیید سرپرست' };
-      el('methodText').textContent = methodMap[method] || methodMap.face;
-      loadLastRecord();
+      const method = employee.workshop && employee.workshop.method || 'gps';
+      const methodMap = { gps: 'روش ثبت: GPS', photo: 'روش ثبت: عکس', both: 'روش ثبت: GPS + عکس' };
+      el('methodText').textContent = methodMap[method] || methodMap.gps;
 
-      // Check if face required and missing
-      const needFace = method === 'face' || method === 'both';
-      const faceRes = await apiGet('get-face', { employeeId: employee.id });
-      storedDescriptor = (faceRes && faceRes.data && faceRes.data.descriptor) || null;
-      el('faceNotice').classList.toggle('hidden', !needFace || !!storedDescriptor);
+      const needGps = method === 'gps' || method === 'both';
+      el('gpsBox').classList.toggle('hidden', !needGps);
+      if (needGps) startGps();
+
+      loadLastRecord();
     }
+
+    // ─── GPS ──────────────────────────────────────────────────────────
+    function startGps() {
+      gpsPosition = null;
+      el('gpsStatusText').textContent = 'در حال دریافت...';
+      el('gpsStatusText').className = 'gps-val gps-wait';
+      el('gpsAccuracy').textContent = '-';
+      el('gpsDistance').textContent = '-';
+
+      if (gpsWatchId) navigator.geolocation.clearWatch(gpsWatchId);
+      gpsWatchId = navigator.geolocation.watchPosition(
+        pos => {
+          gpsPosition = pos.coords;
+          const acc = Math.round(pos.coords.accuracy);
+          const ws = employee.workshop;
+          el('gpsAccuracy').textContent = acc + ' متر';
+
+          if (ws && ws.lat && ws.lng) {
+            const dist = Math.round(haversineMeters(pos.coords.latitude, pos.coords.longitude, ws.lat, ws.lng));
+            el('gpsDistance').textContent = dist + ' متر';
+            const radius = ws.radius || 200;
+            if (dist <= radius) {
+              el('gpsStatusText').textContent = 'در محدوده کارگاه';
+              el('gpsStatusText').className = 'gps-val gps-ok';
+            } else {
+              el('gpsStatusText').textContent = 'خارج از محدوده';
+              el('gpsStatusText').className = 'gps-val gps-bad';
+            }
+          } else {
+            el('gpsStatusText').textContent = 'موقعیت دریافت شد';
+            el('gpsStatusText').className = 'gps-val gps-ok';
+          }
+        },
+        err => {
+          el('gpsStatusText').textContent = 'خطا در دریافت GPS';
+          el('gpsStatusText').className = 'gps-val gps-bad';
+        },
+        { enableHighAccuracy: true, timeout: 30000, maximumAge: 10000 }
+      );
+    }
+    function stopGps() {
+      if (gpsWatchId) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; }
+    }
+    el('gpsRetryBtn').addEventListener('click', startGps);
 
     // ─── Tabs ─────────────────────────────────────────────────────────
     document.querySelectorAll('.tab').forEach(btn => {
@@ -292,39 +362,47 @@
     // ─── Attendance ───────────────────────────────────────────────────
     el('checkInBtn').addEventListener('click', () => submitAttendance('check-in'));
     el('checkOutBtn').addEventListener('click', () => submitAttendance('check-out'));
-    el('registerFaceBtn').addEventListener('click', () => registerFace());
 
     async function submitAttendance(type) {
-      const method = (employee.workshop && employee.workshop.method) || 'face';
-      const needFace = method === 'face' || method === 'both';
+      const method = (employee.workshop && employee.workshop.method) || 'gps';
+      const needGps = method === 'gps' || method === 'both';
+      const needPhoto = method === 'photo' || method === 'both';
 
-      if (needFace && !storedDescriptor) {
-        showActionMessage('error-text', 'ابتدا چهره خود را ثبت کنید.');
+      if (needGps && !gpsPosition) {
+        showActionMessage('error-text', 'هنوز موقعیت GPS دریافت نشده. لطفاً صبر کنید.');
         return;
       }
 
       setButtonsDisabled(true);
       showActionMessage('', 'در حال ثبت...');
 
-      let faceImage = null, faceVerified = false;
-      if (needFace) {
+      let photoImage = null;
+      if (needPhoto) {
         try {
-          const res = await runFaceScanner('verify');
-          faceImage = res.image;
-          faceVerified = true;
+          photoImage = await openPhotoCapture();
         } catch (err) {
           setButtonsDisabled(false);
-          showActionMessage('error-text', err.message || 'انصراف از احراز چهره.');
+          showActionMessage('error-text', err.message || 'انصراف از گرفتن عکس.');
           return;
         }
       }
 
-      apiPost(type, {
+      const body = {
         employee_id: employee.id,
-        face_image: faceImage,
-        face_verified: faceVerified,
         device_info: navigator.userAgent
-      }).then(res => {
+      };
+
+      if (needGps && gpsPosition) {
+        body.lat = gpsPosition.latitude;
+        body.lng = gpsPosition.longitude;
+        body.accuracy = gpsPosition.accuracy;
+      }
+
+      if (photoImage) {
+        body.photo_image = photoImage;
+      }
+
+      apiPost(type, body).then(res => {
         setButtonsDisabled(false);
         if (!res.ok) return showActionMessage('error-text', res.error || 'خطا در ثبت.');
         showActionMessage('success-text', res.data.message);
@@ -335,23 +413,6 @@
       });
     }
 
-    async function registerFace() {
-      try {
-        const res = await runFaceScanner('register');
-        const save = await apiPost('save-face', {
-          employee_id: employee.id,
-          pin: employee.pin,
-          descriptor: res.descriptor
-        });
-        if (!save.ok) return showActionMessage('error-text', save.error || 'خطا در ثبت چهره.');
-        storedDescriptor = res.descriptor;
-        el('faceNotice').classList.add('hidden');
-        showActionMessage('success-text', 'چهره با موفقیت ثبت شد.');
-      } catch (err) {
-        showActionMessage('error-text', err.message || 'انصراف از ثبت چهره.');
-      }
-    }
-
     function setButtonsDisabled(disabled) {
       el('checkInBtn').disabled = disabled;
       el('checkOutBtn').disabled = disabled;
@@ -360,6 +421,75 @@
       const node = el('actionMessage');
       node.className = 'message' + (cls ? ' ' + cls : '');
       node.textContent = text;
+    }
+
+    // ─── Photo capture ───────────────────────────────────────────────
+    function openPhotoCapture() {
+      capturedPhoto = null;
+      el('photoOverlay').classList.remove('hidden');
+      el('photoPreview').style.display = 'none';
+      el('photoVideo').style.display = '';
+      el('photoCapture').classList.remove('hidden');
+      el('photoRetake').classList.add('hidden');
+      el('photoConfirm').classList.add('hidden');
+
+      return new Promise(async (resolve, reject) => {
+        photoResolve = { resolve, reject };
+        try {
+          photoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+          el('photoVideo').srcObject = photoStream;
+        } catch {
+          closePhoto();
+          reject(new Error('دسترسی به دوربین رد شد.'));
+        }
+      });
+    }
+
+    el('photoCapture').addEventListener('click', () => {
+      const video = el('photoVideo');
+      const canvas = el('photoCanvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0);
+      capturedPhoto = canvas.toDataURL('image/jpeg', 0.6);
+      el('photoPreview').src = capturedPhoto;
+      el('photoPreview').style.display = 'block';
+      el('photoVideo').style.display = 'none';
+      el('photoCapture').classList.add('hidden');
+      el('photoRetake').classList.remove('hidden');
+      el('photoConfirm').classList.remove('hidden');
+    });
+
+    el('photoRetake').addEventListener('click', () => {
+      capturedPhoto = null;
+      el('photoPreview').style.display = 'none';
+      el('photoVideo').style.display = '';
+      el('photoCapture').classList.remove('hidden');
+      el('photoRetake').classList.add('hidden');
+      el('photoConfirm').classList.add('hidden');
+    });
+
+    el('photoConfirm').addEventListener('click', () => {
+      if (photoResolve && capturedPhoto) {
+        const r = photoResolve; photoResolve = null;
+        closePhoto();
+        r.resolve(capturedPhoto);
+      }
+    });
+
+    el('photoCancel').addEventListener('click', () => {
+      if (photoResolve) {
+        const r = photoResolve; photoResolve = null;
+        closePhoto();
+        r.reject(new Error('انصراف'));
+      }
+    });
+
+    function closePhoto() {
+      if (photoStream) { photoStream.getTracks().forEach(t => t.stop()); photoStream = null; }
+      el('photoOverlay').classList.add('hidden');
     }
 
     // ─── Last record ─────────────────────────────────────────────────
@@ -374,9 +504,9 @@
         const typeLabel = r.type === 'check-in' ? 'ورود' : 'خروج';
         const date = new Date(r.timestamp);
         const statusMap = {
-          accepted: '<span class="badge-approved" style="background:#ecfdf5;color:#047857;padding:2px 8px;border-radius:8px;font-size:11px;">تأیید شده</span>',
-          pending_supervisor: '<span class="badge-pending" style="background:#fffbeb;color:#92400e;padding:2px 8px;border-radius:8px;font-size:11px;">در انتظار تأیید سرپرست</span>',
-          rejected: '<span class="badge-rejected" style="background:#fef2f2;color:#b91c1c;padding:2px 8px;border-radius:8px;font-size:11px;">رد شده</span>'
+          accepted: '<span style="background:#ecfdf5;color:#047857;padding:2px 8px;border-radius:8px;font-size:11px;">تأیید شده</span>',
+          pending_review: '<span style="background:#fffbeb;color:#92400e;padding:2px 8px;border-radius:8px;font-size:11px;">در انتظار بررسی عکس</span>',
+          rejected: '<span style="background:#fef2f2;color:#b91c1c;padding:2px 8px;border-radius:8px;font-size:11px;">رد شده</span>'
         };
         box.innerHTML =
           '<div class="record-row"><span>نوع</span><span>' + typeLabel + '</span></div>' +
@@ -436,8 +566,8 @@
               <span>${r.request_type === 'leave' ? 'مرخصی' : 'ماموریت'} — ${r.duration_type === 'hourly' ? 'ساعتی' : 'روزانه'}</span>
               <span class="status-pill ${r.status === 'approved' ? 'accepted' : r.status}">${statusLabel(r.status)}</span>
             </div>
-            <div class="row2">${escape(r.start_time)} ${r.end_time ? '→ ' + escape(r.end_time) : ''}</div>
-            ${r.reason ? '<div class="row2">دلیل: ' + escape(r.reason) + '</div>' : ''}
+            <div class="row2">${esc(r.start_time)} ${r.end_time ? '← ' + esc(r.end_time) : ''}</div>
+            ${r.reason ? '<div class="row2">دلیل: ' + esc(r.reason) + '</div>' : ''}
           </div>`).join('');
       });
     }
@@ -452,133 +582,19 @@
         list.innerHTML = res.data.map(r => `
           <div class="my-list-item">
             <div class="row1">
-              <span>${r.issue_type === 'correction' ? 'تصحیح تایم' : 'خروج ثبت‌نشده'} — ${escape(r.work_date)}</span>
+              <span>${r.issue_type === 'correction' ? 'تصحیح تایم' : 'خروج ثبت‌نشده'} — ${esc(r.work_date)}</span>
               <span class="status-pill ${r.status === 'approved' ? 'accepted' : r.status}">${statusLabel(r.status)}</span>
             </div>
-            ${r.reason ? '<div class="row2">دلیل: ' + escape(r.reason) + '</div>' : ''}
-            ${r.decision_note ? '<div class="row2">پاسخ: ' + escape(r.decision_note) + '</div>' : ''}
+            ${r.reason ? '<div class="row2">دلیل: ' + esc(r.reason) + '</div>' : ''}
+            ${r.decision_note ? '<div class="row2">پاسخ: ' + esc(r.decision_note) + '</div>' : ''}
           </div>`).join('');
       });
     }
 
     function statusLabel(s) {
-      return ({ approved: 'تأیید', accepted: 'تأیید', rejected: 'رد', pending: 'در انتظار', pending_supervisor: 'در انتظار سرپرست' })[s] || s;
+      return ({ approved: 'تأیید', accepted: 'تأیید', rejected: 'رد', pending: 'در انتظار', pending_review: 'در انتظار بررسی' })[s] || s;
     }
-    function escape(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-    // ─── Face scanner ────────────────────────────────────────────────
-    async function loadModels() {
-      if (modelsLoaded) return;
-      el('scanStatus').textContent = 'در حال بارگذاری مدل‌ها...';
-      await faceapi.nets.tinyFaceDetector.loadFromUri(MODELS_URL);
-      await faceapi.nets.faceLandmark68Net.loadFromUri(MODELS_URL);
-      await faceapi.nets.faceRecognitionNet.loadFromUri(MODELS_URL);
-      modelsLoaded = true;
-    }
-
-    function eyeAspectRatio(landmarks) {
-      const pts = landmarks.positions;
-      const d = (a, b) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
-      const ear = eye => (d(eye[1], eye[5]) + d(eye[2], eye[4])) / (2 * d(eye[0], eye[3]));
-      return (ear([36,37,38,39,40,41]) + ear([42,43,44,45,46,47])) / 2;
-    }
-
-    function runFaceScanner(mode) {
-      scanMode = mode;
-      el('scanTitle').textContent = mode === 'register' ? 'ثبت چهره جدید' : 'احراز چهره';
-      el('scanOverlay').classList.remove('hidden');
-      el('liveBadge').classList.add('hidden');
-
-      return new Promise(async (resolve, reject) => {
-        scanResolve = { resolve, reject };
-        try {
-          await loadModels();
-          scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-          el('scanVideo').srcObject = scanStream;
-          el('scanStatus').textContent = 'صورت را در قاب قرار دهید و یک بار پلک بزنید.';
-          startScanLoop();
-        } catch (err) {
-          closeScanner();
-          reject(new Error('دسترسی به دوربین رد شد.'));
-        }
-      });
-    }
-
-    function startScanLoop() {
-      let blinkDone = false;
-      const video = el('scanVideo');
-      const canvas = el('scanCanvas');
-
-      const loop = async () => {
-        if (!scanResolve) return;
-        if (video.readyState < 2) { scanRAF = requestAnimationFrame(loop); return; }
-        try {
-          const result = await faceapi
-            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-            .withFaceLandmarks()
-            .withFaceDescriptor();
-          if (!result) {
-            el('scanStatus').textContent = 'چهره‌ای دیده نمی‌شود — نزدیک‌تر شوید.';
-            scanRAF = requestAnimationFrame(loop);
-            return;
-          }
-          if (!blinkDone) {
-            const ear = eyeAspectRatio(result.landmarks);
-            if (ear < BLINK_EAR) {
-              blinkDone = true;
-              el('liveBadge').classList.remove('hidden');
-              el('scanStatus').textContent = 'پلک زدن تأیید شد ✓ — در حال پردازش...';
-            } else {
-              el('scanStatus').textContent = 'یک بار پلک بزنید.';
-              scanRAF = requestAnimationFrame(loop);
-              return;
-            }
-          }
-          // Capture image
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          const ctx = canvas.getContext('2d');
-          ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
-          ctx.drawImage(video, 0, 0);
-          const image = canvas.toDataURL('image/jpeg', 0.55);
-          const descriptor = Array.from(result.descriptor);
-
-          if (scanMode === 'register') {
-            const r = scanResolve; scanResolve = null; closeScanner();
-            r.resolve({ descriptor, image });
-            return;
-          }
-          if (!storedDescriptor) {
-            const r = scanResolve; scanResolve = null; closeScanner();
-            r.reject(new Error('چهره ثبت‌شده‌ای یافت نشد.'));
-            return;
-          }
-          const dist = faceapi.euclideanDistance(descriptor, storedDescriptor);
-          if (dist < MATCH_THRESHOLD) {
-            const r = scanResolve; scanResolve = null; closeScanner();
-            r.resolve({ descriptor, image });
-          } else {
-            el('scanStatus').textContent = 'چهره مطابقت ندارد (فاصله ' + dist.toFixed(2) + ') — دوباره تلاش کنید.';
-            blinkDone = false;
-            el('liveBadge').classList.add('hidden');
-            scanRAF = requestAnimationFrame(loop);
-          }
-        } catch (e) {
-          scanRAF = requestAnimationFrame(loop);
-        }
-      };
-      scanRAF = requestAnimationFrame(loop);
-    }
-
-    function closeScanner() {
-      cancelAnimationFrame(scanRAF);
-      if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
-      el('scanOverlay').classList.add('hidden');
-    }
-
-    el('scanCancel').addEventListener('click', () => {
-      if (scanResolve) { const r = scanResolve; scanResolve = null; closeScanner(); r.reject(new Error('انصراف')); }
-    });
+    function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     // ─── Init session ────────────────────────────────────────────────
     (function init() {
